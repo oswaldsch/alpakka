@@ -124,14 +124,11 @@ func (c *Client) Resolve(ctx context.Context, ref Ref) (*Plan, error) {
 			}
 			continue
 		}
-		tag := parsed.Tag
-		if tag == "" {
-			tag = "latest"
-		}
-		g, ok := groups[tag]
+		key, tag := groupKey(parsed)
+		g, ok := groups[key]
 		if !ok {
 			g = &group{tag: tag}
-			groups[tag] = g
+			groups[key] = g
 		}
 		g.parts = append(g.parts, entries[i])
 	}
@@ -156,34 +153,44 @@ func (c *Client) Resolve(ctx context.Context, ref Ref) (*Plan, error) {
 	return plan, nil
 }
 
+// Keyed by name as well as tag: files with no quant token in their name (APEX's
+// "I-Compact") all get the tag "latest" and would otherwise merge into one split model.
+func groupKey(parsed store.GGUFName) (key, tag string) {
+	tag = parsed.Tag
+	if tag == "" {
+		tag = "latest"
+	}
+	return parsed.Name + ":" + tag, tag
+}
+
 func pick(ref Ref, groups map[string]*group) (*group, error) {
 	if ref.File != "" {
-		parsed := store.ParseGGUFName(ref.File)
-		tag := parsed.Tag
-		if tag == "" {
-			tag = "latest"
-		}
-		g, ok := groups[tag]
+		key, _ := groupKey(store.ParseGGUFName(ref.File))
+		g, ok := groups[key]
 		if !ok {
 			return nil, fmt.Errorf("%s is not in %s@%s", ref.File, ref.Repo, ref.Revision)
 		}
 		return g, nil
 	}
 
-	tags := make([]string, 0, len(groups))
-	for tag := range groups {
+	byTag := map[string]*group{}
+	for _, g := range groups {
+		byTag[g.tag] = g
+	}
+	tags := make([]string, 0, len(byTag))
+	for tag := range byTag {
 		tags = append(tags, tag)
 	}
 	sort.Strings(tags)
 
 	if ref.Quant == "" {
-		if len(tags) == 1 {
-			return groups[tags[0]], nil
+		if len(groups) == 1 {
+			return byTag[tags[0]], nil
 		}
 		return nil, fmt.Errorf("%s holds %d quants, name one: %s",
 			ref.Repo, len(tags), strings.Join(tags, ", "))
 	}
-	if g, ok := groups[ref.Quant]; ok {
+	if g, ok := byTag[ref.Quant]; ok {
 		return g, nil
 	}
 	return nil, fmt.Errorf("%s has no %s, only: %s", ref.Repo, ref.Quant, strings.Join(tags, ", "))

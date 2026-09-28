@@ -134,6 +134,29 @@ func TestResolveByFileURL(t *testing.T) {
 	}
 }
 
+func TestResolveByFileURLWithoutAQuantToken(t *testing.T) {
+	h := &fakeHub{files: map[string][]byte{
+		"Ornith-APEX-MTP-I-Compact.gguf": ggufFile(16),
+		"Ornith-APEX-MTP-Quality.gguf":   ggufFile(32),
+	}}
+	c := h.start(t)
+
+	ref, err := ParseRef("https://huggingface.co/mudler/Ornith-APEX-MTP-GGUF/blob/main/Ornith-APEX-MTP-I-Compact.gguf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := c.Resolve(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Weights) != 1 || plan.Weights[0].Path != "Ornith-APEX-MTP-I-Compact.gguf" {
+		t.Errorf("weights = %+v", plan.Weights)
+	}
+	if plan.Name != "ornith-apex-mtp-i-compact" {
+		t.Errorf("name = %q", plan.Name)
+	}
+}
+
 func TestResolveNeedsAQuantWhenThereAreSeveral(t *testing.T) {
 	h := &fakeHub{files: map[string][]byte{
 		"Qwen3.8-27B-UD-IQ3_XXS.gguf": ggufFile(16),
