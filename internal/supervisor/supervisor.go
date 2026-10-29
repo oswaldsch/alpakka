@@ -323,6 +323,10 @@ func describeChange(old, new config.Runtime) string {
 		diffs = append(diffs, fmt.Sprintf("spec %s n=%d -> %s n=%d",
 			old.SpecType, old.SpecDraftNMax, new.SpecType, new.SpecDraftNMax))
 	}
+	if old.SpecDraftHeadRows != new.SpecDraftHeadRows {
+		diffs = append(diffs, fmt.Sprintf("spec_draft_head_rows %d -> %d",
+			old.SpecDraftHeadRows, new.SpecDraftHeadRows))
+	}
 	if old.NumCPUMoE != new.NumCPUMoE {
 		diffs = append(diffs, fmt.Sprintf("num_cpu_moe %d -> %d", old.NumCPUMoE, new.NumCPUMoE))
 	}

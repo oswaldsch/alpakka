@@ -96,7 +96,9 @@ type Profile struct {
 	SpecType        *string `toml:"spec_type"`
 	SpecDraftNMax   *int    `toml:"spec_draft_n_max"`
 	SpecDraftNMin   *int    `toml:"spec_draft_n_min"`
-	NumGPU          *int    `toml:"num_gpu"`
+	// Needs a llama.cpp build from the mtp-speed branch, upstream has no such flag.
+	SpecDraftHeadRows *int `toml:"spec_draft_head_rows"`
+	NumGPU            *int `toml:"num_gpu"`
 	// Lets a bounded -ngl profile leave layers on the CPU. Unset keeps the strict fit check.
 	AllowPartialOffload *bool `toml:"allow_partial_offload"`
 	// Fail-closed ceiling measured from the child's DRM fdinfo, including caches and graphs.
@@ -404,6 +406,7 @@ type Runtime struct {
 	SpecType            string `json:"spec_type"`
 	SpecDraftNMax       int    `json:"spec_draft_n_max"`
 	SpecDraftNMin       int    `json:"spec_draft_n_min"`
+	SpecDraftHeadRows   int    `json:"spec_draft_head_rows"`
 	NumGPU              int    `json:"num_gpu"`
 	AllowPartialOffload bool   `json:"allow_partial_offload"`
 	GPUVRAMCapMiB       int    `json:"gpu_vram_cap_mib"`
@@ -448,6 +451,7 @@ func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool)
 		SpecType:              deref(p.SpecType, ""),
 		SpecDraftNMax:         deref(p.SpecDraftNMax, 0),
 		SpecDraftNMin:         deref(p.SpecDraftNMin, 0),
+		SpecDraftHeadRows:     deref(p.SpecDraftHeadRows, 0),
 		NumGPU:                deref(p.NumGPU, 99),
 		AllowPartialOffload:   deref(p.AllowPartialOffload, false),
 		GPUVRAMCapMiB:         deref(p.GPUVRAMCapMiB, 0),

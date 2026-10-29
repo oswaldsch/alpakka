@@ -437,6 +437,25 @@ func TestArgsCarriesMoEExpertCacheOnlyWhenEnabled(t *testing.T) {
 	}
 }
 
+func TestArgsCarriesSpecDraftHeadRowsOnlyWhenSet(t *testing.T) {
+	rt := config.Profile{
+		SpecType:          strptr("ngram-mod,draft-mtp"),
+		SpecDraftHeadRows: intptr(100000),
+	}.Runtime("m", "/blob", "", false)
+	if got := strings.Join(Args(rt, 1), " "); !strings.Contains(got, "--spec-draft-head-rows 100000") {
+		t.Errorf("args missing --spec-draft-head-rows 100000: %s", got)
+	}
+
+	unset := config.Profile{SpecType: strptr("draft-mtp")}.Runtime("m", "/blob", "", false)
+	if got := strings.Join(Args(unset, 1), " "); strings.Contains(got, "--spec-draft-head-rows") {
+		t.Errorf("head rows flag passed when unset: %s", got)
+	}
+
+	if got := describeChange(unset, rt); !strings.Contains(got, "spec_draft_head_rows") {
+		t.Errorf("reload reason does not mention spec_draft_head_rows: %s", got)
+	}
+}
+
 func TestDescribeChangeNamesTheMoESettings(t *testing.T) {
 	base := config.Profile{}.Runtime("m", "/blob", "", false)
 	for want, rt := range map[string]config.Runtime{

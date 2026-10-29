@@ -120,6 +120,11 @@ func Args(rt config.Runtime, port int) []string {
 		if rt.SpecDraftNMin > 0 {
 			args = append(args, "--spec-draft-n-min", strconv.Itoa(rt.SpecDraftNMin))
 		}
+		// A build without the mtp-speed patch exits on the unknown flag, so nothing
+		// is passed unless asked for.
+		if rt.SpecDraftHeadRows > 0 {
+			args = append(args, "--spec-draft-head-rows", strconv.Itoa(rt.SpecDraftHeadRows))
+		}
 	}
 
 	// The vision projector reserves over a gigabyte of VRAM whether or not a request uses it.
