@@ -84,14 +84,15 @@ func TestChatTurnStreamsAndKeepsHistory(t *testing.T) {
 
 	var out, thinking, meta bytes.Buffer
 	c := &chatSession{
-		client:   api.NewClient(&url.URL{Scheme: "http", Host: host}, http.DefaultClient),
-		model:    "m",
-		options:  map[string]any{"reasoning_effort": "low"},
-		history:  []api.Message{{Role: "system", Content: "be brief"}},
-		out:      &out,
-		thinking: &thinking,
-		meta:     &meta,
-		verbose:  true,
+		client:    api.NewClient(&url.URL{Scheme: "http", Host: host}, http.DefaultClient),
+		model:     "m",
+		options:   map[string]any{"reasoning_effort": "low"},
+		history:   []api.Message{{Role: "system", Content: "be brief"}},
+		out:       &out,
+		thinking:  &thinking,
+		meta:      &meta,
+		verbose:   true,
+		thinkMode: "stream",
 	}
 	for _, prompt := range []string{"hi", "again"} {
 		if err := c.turn(t.Context(), prompt); err != nil {
@@ -102,7 +103,7 @@ func TestChatTurnStreamsAndKeepsHistory(t *testing.T) {
 	if out.String() != "hello\nhello\n" {
 		t.Errorf("stdout = %q, want only the answers", out.String())
 	}
-	if !strings.HasPrefix(thinking.String(), "hmm\n\n") {
+	if !strings.HasPrefix(thinking.String(), "· reasoning\nhmm\n\n") {
 		t.Errorf("thinking = %q", thinking.String())
 	}
 	if !strings.Contains(meta.String(), "decode 30 tokens, 30.00 tokens/s") {

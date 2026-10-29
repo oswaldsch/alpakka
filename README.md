@@ -162,10 +162,19 @@ alpakka version                            # alpakka, llama-server, and which fl
 `run` takes any `options` key as `-o key=value`, values read as JSON where they
 parse, so `-o num_ctx=65536` is a number and `-o reasoning_effort=low` needs no
 quotes. A process-level option reloads, as it would from any client. The
-model's reasoning goes to stderr and the answer to stdout, so a piped answer is
-only the answer; `-hide-thinking` drops the reasoning. Text piped on stdin is
-answered, after the prompt argument when there is one; with neither, it starts a chat, where
-`/clear` forgets the conversation and Ctrl-C stops an answer without leaving.
+reasoning always goes to stderr and the answer to stdout, so a piped answer is
+only the answer. On a terminal, the wait for the first token shows as a
+spinner, `loading <model>` while the model has to load and `thinking…` while it
+reasons, and the reasoning is collapsed into one line,
+`· thinking · 12s · 412 words · read`. **read** is an OSC 8 hyperlink to a
+file holding the full text, which supporting terminals open in the editor;
+in a chat, `/last` prints it in place instead. `-thinking=stream` restores
+the live stream, headed by `· reasoning`, `-thinking=hide` (or the short form
+`-hide-thinking`) drops the reasoning, and `-plain` turns off the spinner and
+dim text. Text piped on stdin is answered, after the prompt argument when
+there is one; with neither, it starts a chat, where `/clear` forgets the
+conversation, `/verbose` toggles the stats, and Ctrl-C stops an answer
+without leaving.
 
 `stop` unloads through `POST /alpakka/unload`, not ollama's `keep_alive: 0`
 generate request, which alpakka would answer by loading the model first. Like a

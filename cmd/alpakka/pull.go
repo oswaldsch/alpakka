@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -110,11 +111,20 @@ func wantProjector(mode string, plan *hub.Plan, logger *log.Logger) (bool, error
 
 // /dev/null is a character device, so a script would print an unseen prompt and read EOF.
 func onTerminal() bool {
-	info, err := os.Stdin.Stat()
+	return isTerminal(os.Stdin)
+}
+
+// stderrOnTerminal decides the terminal effects: they must not leak into a log file.
+func stderrOnTerminal() bool {
+	return isTerminal(os.Stderr)
+}
+
+func isTerminal(f *os.File) bool {
+	info, err := f.Stat()
 	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
 		return false
 	}
-	target, err := os.Readlink("/proc/self/fd/0")
+	target, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(int(f.Fd())))
 	return err == nil &&
 		(strings.HasPrefix(target, "/dev/pts/") || strings.HasPrefix(target, "/dev/tty"))
 }
