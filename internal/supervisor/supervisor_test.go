@@ -456,6 +456,31 @@ func TestArgsCarriesSpecDraftHeadRowsOnlyWhenSet(t *testing.T) {
 	}
 }
 
+func TestArgsCarriesDraftUBatchAndSampling(t *testing.T) {
+	rt := config.Profile{
+		SpecType:          strptr("draft-mtp"),
+		SpecDraftNUBatch:  intptr(512),
+		SpecDraftSampling: strptr("probabilistic"),
+	}.Runtime("m", "/blob", "", false)
+	got := strings.Join(Args(rt, 1), " ")
+	for _, want := range []string{"--spec-draft-n-ubatch 512", "--spec-draft-sampling probabilistic"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("args missing %s: %s", want, got)
+		}
+	}
+
+	unset := config.Profile{SpecType: strptr("draft-mtp")}.Runtime("m", "/blob", "", false)
+	if got := strings.Join(Args(unset, 1), " "); strings.Contains(got, "--spec-draft-n-ubatch") ||
+		strings.Contains(got, "--spec-draft-sampling") {
+		t.Errorf("draft flags passed when unset: %s", got)
+	}
+
+	why := describeChange(unset, rt)
+	if !strings.Contains(why, "spec_draft_n_ubatch") || !strings.Contains(why, "spec_draft_sampling") {
+		t.Errorf("reload reason does not name both settings: %s", why)
+	}
+}
+
 func TestDescribeChangeNamesTheMoESettings(t *testing.T) {
 	base := config.Profile{}.Runtime("m", "/blob", "", false)
 	for want, rt := range map[string]config.Runtime{

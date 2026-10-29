@@ -125,6 +125,12 @@ func Args(rt config.Runtime, port int) []string {
 		if rt.SpecDraftHeadRows > 0 {
 			args = append(args, "--spec-draft-head-rows", strconv.Itoa(rt.SpecDraftHeadRows))
 		}
+		if rt.SpecDraftNUBatch > 0 {
+			args = append(args, "--spec-draft-n-ubatch", strconv.Itoa(rt.SpecDraftNUBatch))
+		}
+		if rt.SpecDraftSampling != "" {
+			args = append(args, "--spec-draft-sampling", rt.SpecDraftSampling)
+		}
 	}
 
 	// The vision projector reserves over a gigabyte of VRAM whether or not a request uses it.

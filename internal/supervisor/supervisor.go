@@ -327,6 +327,14 @@ func describeChange(old, new config.Runtime) string {
 		diffs = append(diffs, fmt.Sprintf("spec_draft_head_rows %d -> %d",
 			old.SpecDraftHeadRows, new.SpecDraftHeadRows))
 	}
+	if old.SpecDraftNUBatch != new.SpecDraftNUBatch {
+		diffs = append(diffs, fmt.Sprintf("spec_draft_n_ubatch %d -> %d",
+			old.SpecDraftNUBatch, new.SpecDraftNUBatch))
+	}
+	if old.SpecDraftSampling != new.SpecDraftSampling {
+		diffs = append(diffs, fmt.Sprintf("spec_draft_sampling %q -> %q",
+			old.SpecDraftSampling, new.SpecDraftSampling))
+	}
 	if old.NumCPUMoE != new.NumCPUMoE {
 		diffs = append(diffs, fmt.Sprintf("num_cpu_moe %d -> %d", old.NumCPUMoE, new.NumCPUMoE))
 	}

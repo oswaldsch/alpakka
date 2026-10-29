@@ -97,8 +97,10 @@ type Profile struct {
 	SpecDraftNMax   *int    `toml:"spec_draft_n_max"`
 	SpecDraftNMin   *int    `toml:"spec_draft_n_min"`
 	// Needs a llama.cpp build from the mtp-speed branch, upstream has no such flag.
-	SpecDraftHeadRows *int `toml:"spec_draft_head_rows"`
-	NumGPU            *int `toml:"num_gpu"`
+	SpecDraftHeadRows *int    `toml:"spec_draft_head_rows"`
+	SpecDraftNUBatch  *int    `toml:"spec_draft_n_ubatch"`
+	SpecDraftSampling *string `toml:"spec_draft_sampling"`
+	NumGPU            *int    `toml:"num_gpu"`
 	// Lets a bounded -ngl profile leave layers on the CPU. Unset keeps the strict fit check.
 	AllowPartialOffload *bool `toml:"allow_partial_offload"`
 	// Fail-closed ceiling measured from the child's DRM fdinfo, including caches and graphs.
@@ -285,6 +287,8 @@ func ptr[T any](v T) *T { return &v }
 
 var ValidPoolings = []string{"none", "mean", "cls", "last", "rank"}
 
+var ValidDraftSamplings = []string{"greedy", "probabilistic"}
+
 var ValidLoadModes = []string{"auto", "none", "mmap", "mlock", "mmap+mlock", "dio"}
 
 var ValidSplitModes = []string{"none", "layer", "row", "tensor"}
@@ -334,6 +338,12 @@ func (p Profile) Validate() error {
 	}
 	if p.NumUBatch != nil && *p.NumUBatch <= 0 {
 		return fmt.Errorf("num_ubatch must be positive, got %d", *p.NumUBatch)
+	}
+	if p.SpecDraftNUBatch != nil && *p.SpecDraftNUBatch <= 0 {
+		return fmt.Errorf("spec_draft_n_ubatch must be positive, got %d", *p.SpecDraftNUBatch)
+	}
+	if p.SpecDraftSampling != nil && !valid(*p.SpecDraftSampling, ValidDraftSamplings) {
+		return fmt.Errorf("spec_draft_sampling %q: must be one of %v", *p.SpecDraftSampling, ValidDraftSamplings)
 	}
 	if p.LoadMode != nil && !valid(*p.LoadMode, ValidLoadModes) {
 		return fmt.Errorf("load_mode %q: must be one of %v", *p.LoadMode, ValidLoadModes)
@@ -407,6 +417,8 @@ type Runtime struct {
 	SpecDraftNMax       int    `json:"spec_draft_n_max"`
 	SpecDraftNMin       int    `json:"spec_draft_n_min"`
 	SpecDraftHeadRows   int    `json:"spec_draft_head_rows"`
+	SpecDraftNUBatch    int    `json:"spec_draft_n_ubatch"`
+	SpecDraftSampling   string `json:"spec_draft_sampling"`
 	NumGPU              int    `json:"num_gpu"`
 	AllowPartialOffload bool   `json:"allow_partial_offload"`
 	GPUVRAMCapMiB       int    `json:"gpu_vram_cap_mib"`
@@ -452,6 +464,8 @@ func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool)
 		SpecDraftNMax:         deref(p.SpecDraftNMax, 0),
 		SpecDraftNMin:         deref(p.SpecDraftNMin, 0),
 		SpecDraftHeadRows:     deref(p.SpecDraftHeadRows, 0),
+		SpecDraftNUBatch:      deref(p.SpecDraftNUBatch, 0),
+		SpecDraftSampling:     deref(p.SpecDraftSampling, ""),
 		NumGPU:                deref(p.NumGPU, 99),
 		AllowPartialOffload:   deref(p.AllowPartialOffload, false),
 		GPUVRAMCapMiB:         deref(p.GPUVRAMCapMiB, 0),

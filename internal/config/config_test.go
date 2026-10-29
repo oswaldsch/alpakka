@@ -446,9 +446,11 @@ func TestBatchDraftCacheAndLoadModeAreProcessLevel(t *testing.T) {
 
 func TestRejectsBadBatchAndLoadMode(t *testing.T) {
 	for name, opts := range map[string]map[string]any{
-		"load_mode":  {"load_mode": "mmap-ish"},
-		"num_batch":  {"num_batch": 0.0},
-		"num_ubatch": {"num_ubatch": -1.0},
+		"load_mode":           {"load_mode": "mmap-ish"},
+		"num_batch":           {"num_batch": 0.0},
+		"num_ubatch":          {"num_ubatch": -1.0},
+		"spec_draft_n_ubatch": {"spec_draft_n_ubatch": 0.0},
+		"spec_draft_sampling": {"spec_draft_sampling": "random"},
 	} {
 		if _, err := Apply(Profile{}, opts); err == nil {
 			t.Errorf("%s: accepted %v", name, opts)

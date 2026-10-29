@@ -243,7 +243,7 @@ not recognise, so a request carrying them stays valid against both servers.
 **Process level, triggers a clean reload:** `num_ctx`, `cache_type_k`,
 `cache_type_v`, `cache_type_k_draft`, `cache_type_v_draft`, `num_batch`,
 `num_ubatch`, `load_mode`, `spec_type`, `spec_draft_n_max`, `spec_draft_n_min`,
-`spec_draft_head_rows`, `num_gpu`,
+`spec_draft_head_rows`, `spec_draft_n_ubatch`, `spec_draft_sampling`, `num_gpu`,
 `allow_partial_offload`,
 `gpu_vram_cap_mib`,
 `flash_attn`, `backend`, `projector`, `embeddings`, `pooling`,
