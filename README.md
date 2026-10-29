@@ -395,6 +395,10 @@ Each run reports `prompt_*` for prefill and `predict_*` for decode, in tokens,
 ms and tokens/sec, taken from llama.cpp's counters rather than a wall-clock
 delta around the stream. `runs` above one adds an `aggregate` pooling them,
 which is worth having: the first run on a fresh process is always the slow one.
+With speculative decoding on, each run also carries `draft_tokens`,
+`draft_accepted` and their ratio `draft_acceptance`. The final chunk of
+`/api/chat` and `/api/generate` carries the raw `draft_n` and
+`draft_n_accepted`, and `alpakka run -verbose` prints them.
 `runtime` and `fit` report what actually ran and what landed where, so a result
 is self-describing. `/api/ps` reports those two for whatever is loaded, under
 its `alpakka` key, without touching it.

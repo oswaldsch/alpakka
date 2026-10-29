@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,8 @@ import (
 	"time"
 
 	"github.com/ollama/ollama/api"
+
+	"github.com/oswaldsch/alpakka/internal/translate"
 )
 
 const runUsage = `alpakka run [flags] <model> [prompt...]
@@ -68,7 +71,6 @@ func runModel(args []string) error {
 	}
 
 	c := &chatSession{
-		client:    api.NewClient(&url.URL{Scheme: "http", Host: addr}, http.DefaultClient),
 		host:      addr,
 		model:     fs.Arg(0),
 		options:   opts,
@@ -148,7 +150,6 @@ func joinPrompt(arg, stdin string) string {
 }
 
 type chatSession struct {
-	client    *api.Client
 	host      string
 	model     string
 	options   map[string]any
@@ -256,9 +257,9 @@ func (c *chatSession) turn(ctx context.Context, prompt string) error {
 	turnStart := time.Now()
 
 	var answer, thought strings.Builder
-	var final api.ChatResponse
+	var final translate.ChatResponse
 	sawThinking, thoughtOpen, thoughtShown := false, false, false
-	err := c.client.Chat(ctx, req, func(r api.ChatResponse) error {
+	err := c.chat(ctx, req, func(r translate.ChatResponse) error {
 		if r.Message.Thinking != "" {
 			sawThinking = true
 			thought.WriteString(r.Message.Thinking)
@@ -306,11 +307,51 @@ func (c *chatSession) turn(ctx context.Context, prompt string) error {
 		return fmt.Errorf("the response was cut off before it finished")
 	}
 	if c.verbose {
-		fmt.Fprintln(c.meta, stats(final.Metrics))
+		fmt.Fprintln(c.meta, stats(final.Metrics, final.Draft))
 	}
 	c.lastThought = thought.String()
 	c.history = append(messages, api.Message{Role: "assistant", Content: answer.String()})
 	return nil
+}
+
+// Not api.Client.Chat, which decodes into ollama's type and drops the draft counts.
+func (c *chatSession) chat(ctx context.Context, req *api.ChatRequest, fn func(translate.ChatResponse) error) error {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+c.host+"/api/chat", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(hreq)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return decodeResponse(resp, "/api/chat", nil)
+	}
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var r struct {
+			translate.ChatResponse
+			Error string `json:"error"`
+		}
+		switch err := dec.Decode(&r); {
+		case err == io.EOF:
+			return nil
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil:
+			return err
+		case r.Error != "":
+			return errors.New(r.Error)
+		}
+		if err := fn(r.ChatResponse); err != nil {
+			return err
+		}
+	}
 }
 
 // The collapsed reasoning is one line: how long the wait took and, where a
@@ -445,7 +486,7 @@ func (s *spinner) settle() {
 	}
 }
 
-func stats(m api.Metrics) string {
+func stats(m api.Metrics, d translate.Draft) string {
 	s := fmt.Sprintf("prompt %d tokens, %s · decode %d tokens, %s",
 		m.PromptEvalCount, perSecond(m.PromptEvalCount, m.PromptEvalDuration),
 		m.EvalCount, perSecond(m.EvalCount, m.EvalDuration))
@@ -454,6 +495,9 @@ func stats(m api.Metrics) string {
 	}
 	if m.TotalDuration > 0 {
 		s += " · total " + m.TotalDuration.Round(time.Millisecond).String()
+	}
+	if d.DraftN > 0 {
+		s += fmt.Sprintf(" · drafts %d/%d accepted", d.DraftNAccepted, d.DraftN)
 	}
 	return s
 }

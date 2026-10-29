@@ -66,7 +66,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	send := startNDJSON(w)
-	err = translate.Chat(resp.Body, model, load, start, func(chunk api.ChatResponse) error {
+	err = translate.Chat(resp.Body, model, load, start, func(chunk translate.ChatResponse) error {
 		return send(chunk)
 	})
 	if err != nil {
@@ -130,7 +130,7 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	send := startNDJSON(w)
-	err = translate.Generate(resp.Body, model, load, start, func(chunk api.GenerateResponse) error {
+	err = translate.Generate(resp.Body, model, load, start, func(chunk translate.GenerateResponse) error {
 		return send(chunk)
 	})
 	if err != nil {

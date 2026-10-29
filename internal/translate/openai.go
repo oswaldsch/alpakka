@@ -105,10 +105,12 @@ type Usage struct {
 
 // llama.cpp's timing extension, the source of ollama's prompt_eval_duration and eval_duration.
 type Timings struct {
-	PromptN     int     `json:"prompt_n"`
-	PromptMS    float64 `json:"prompt_ms"`
-	PredictedN  int     `json:"predicted_n"`
-	PredictedMS float64 `json:"predicted_ms"`
+	PromptN        int     `json:"prompt_n"`
+	PromptMS       float64 `json:"prompt_ms"`
+	PredictedN     int     `json:"predicted_n"`
+	PredictedMS    float64 `json:"predicted_ms"`
+	DraftN         int     `json:"draft_n"`
+	DraftNAccepted int     `json:"draft_n_accepted"`
 }
 
 // The load is added to totalDuration because ollama's total_duration covers the whole request.

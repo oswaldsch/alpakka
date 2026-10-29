@@ -45,14 +45,17 @@ type benchResponse struct {
 
 // The rates come from llama.cpp's timings, not wall clock, which would fold in the round trip and SSE parse.
 type benchRun struct {
-	PromptTokens  int     `json:"prompt_tokens"`
-	PromptMS      float64 `json:"prompt_ms"`
-	PromptTPS     float64 `json:"prompt_tps"`
-	PredictTokens int     `json:"predict_tokens"`
-	PredictMS     float64 `json:"predict_ms"`
-	PredictTPS    float64 `json:"predict_tps"`
-	WallMS        float64 `json:"wall_ms"`
-	DoneReason    string  `json:"done_reason,omitempty"`
+	PromptTokens    int     `json:"prompt_tokens"`
+	PromptMS        float64 `json:"prompt_ms"`
+	PromptTPS       float64 `json:"prompt_tps"`
+	PredictTokens   int     `json:"predict_tokens"`
+	PredictMS       float64 `json:"predict_ms"`
+	PredictTPS      float64 `json:"predict_tps"`
+	WallMS          float64 `json:"wall_ms"`
+	DoneReason      string  `json:"done_reason,omitempty"`
+	DraftTokens     int     `json:"draft_tokens,omitempty"`
+	DraftAccepted   int     `json:"draft_accepted,omitempty"`
+	DraftAcceptance float64 `json:"draft_acceptance,omitempty"`
 }
 
 type benchFit struct {
@@ -150,8 +153,12 @@ func (s *Server) handleBench(w http.ResponseWriter, r *http.Request) {
 		summary = *out.Aggregate
 	}
 
-	s.logf("bench %s: %d run(s), %.1f tok/s prefill, %.1f tok/s decode",
+	line := fmt.Sprintf("bench %s: %d run(s), %.1f tok/s prefill, %.1f tok/s decode",
 		out.Model, runs, summary.PromptTPS, summary.PredictTPS)
+	if summary.DraftTokens > 0 {
+		line += fmt.Sprintf(", %.0f%% of drafts accepted", 100*summary.DraftAcceptance)
+	}
+	s.logf("%s", line)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -191,7 +198,10 @@ func (s *Server) benchOnce(r *http.Request, inst *supervisor.Instance, profile c
 		PredictTPS:    rate(m.EvalCount, m.EvalDuration),
 		WallMS:        msOf(wall),
 		DoneReason:    chat.DoneReason,
+		DraftTokens:   chat.DraftN,
+		DraftAccepted: chat.DraftNAccepted,
 	}
+	run.DraftAcceptance = acceptance(run.DraftAccepted, run.DraftTokens)
 	// A reasoning model under ignore_eos never closes its think block, so the content is empty.
 	sample := chat.Message.Content
 	if sample == "" {
@@ -209,10 +219,20 @@ func aggregate(runs []benchRun) benchRun {
 		total.PredictTokens += r.PredictTokens
 		total.PredictMS += r.PredictMS
 		total.WallMS += r.WallMS
+		total.DraftTokens += r.DraftTokens
+		total.DraftAccepted += r.DraftAccepted
 	}
+	total.DraftAcceptance = acceptance(total.DraftAccepted, total.DraftTokens)
 	total.PromptTPS = ratePerMS(total.PromptTokens, total.PromptMS)
 	total.PredictTPS = ratePerMS(total.PredictTokens, total.PredictMS)
 	return total
+}
+
+func acceptance(accepted, drafted int) float64 {
+	if drafted == 0 {
+		return 0
+	}
+	return float64(accepted) / float64(drafted)
 }
 
 // Short common English words, one BPE token each in the vocabularies this drives, so a word

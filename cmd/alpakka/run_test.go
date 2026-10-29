@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/ollama/ollama/api"
+
+	"github.com/oswaldsch/alpakka/internal/translate"
 )
 
 func TestResolveThinking(t *testing.T) {
@@ -79,7 +81,6 @@ func TestChatTurnCollapsesThinking(t *testing.T) {
 	})
 	var out, meta bytes.Buffer
 	c := &chatSession{
-		client:     api.NewClient(&url.URL{Scheme: "http", Host: host}, http.DefaultClient),
 		host:       host,
 		model:      "m",
 		out:        &out,
@@ -141,7 +142,6 @@ func TestChatTurnCollapsesThinkingOnlyAnswer(t *testing.T) {
 	})
 	var out, meta bytes.Buffer
 	c := &chatSession{
-		client:    api.NewClient(&url.URL{Scheme: "http", Host: host}, http.DefaultClient),
 		host:      host,
 		model:     "m",
 		out:       &out,
@@ -195,8 +195,11 @@ func TestStatsIncludeLoadAndTotal(t *testing.T) {
 		LoadDuration: 500 * time.Millisecond, TotalDuration: 5 * time.Second,
 	}
 	want := "prompt 10 tokens, 10.00 tokens/s · decode 30 tokens, 30.00 tokens/s · load 500ms · total 5s"
-	if got := stats(m); got != want {
+	if got := stats(m, translate.Draft{}); got != want {
 		t.Errorf("stats = %q, want %q", got, want)
+	}
+	if got := stats(m, translate.Draft{DraftN: 30, DraftNAccepted: 26}); got != want+" · drafts 26/30 accepted" {
+		t.Errorf("stats with drafts = %q", got)
 	}
 }
 

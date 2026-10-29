@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/ollama/ollama/api"
 )
 
 func fixture(t *testing.T, name string) *os.File {
@@ -25,10 +23,10 @@ func fixture(t *testing.T, name string) *os.File {
 // load_duration is omitempty and never zero in practice, so zero here would drop a field ollama always sends.
 const testLoad = 137 * time.Millisecond
 
-func collectChat(t *testing.T, name string) []api.ChatResponse {
+func collectChat(t *testing.T, name string) []ChatResponse {
 	t.Helper()
-	var got []api.ChatResponse
-	err := Chat(fixture(t, name), "qwen3:0.6b", testLoad, time.Now(), func(r api.ChatResponse) error {
+	var got []ChatResponse
+	err := Chat(fixture(t, name), "qwen3:0.6b", testLoad, time.Now(), func(r ChatResponse) error {
 		got = append(got, r)
 		return nil
 	})
@@ -169,9 +167,9 @@ func TestCollectChatJoinsTheStream(t *testing.T) {
 }
 
 func TestGenerateStreamShape(t *testing.T) {
-	var got []api.GenerateResponse
+	var got []GenerateResponse
 	err := Generate(fixture(t, "llama_stream.sse"), "qwen3:0.6b", testLoad, time.Now(),
-		func(r api.GenerateResponse) error {
+		func(r GenerateResponse) error {
 			got = append(got, r)
 			return nil
 		})
@@ -203,8 +201,8 @@ data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"name
 data: {"choices":[{"index":0,"finish_reason":"tool_calls","delta":{}}],"usage":{"prompt_tokens":5,"completion_tokens":7}}
 data: [DONE]
 `
-	var got []api.ChatResponse
-	err := Chat(strings.NewReader(sse), "m", 0, time.Now(), func(r api.ChatResponse) error {
+	var got []ChatResponse
+	err := Chat(strings.NewReader(sse), "m", 0, time.Now(), func(r ChatResponse) error {
 		got = append(got, r)
 		return nil
 	})
@@ -284,5 +282,29 @@ func TestReadSSEReportsAStreamCutOffMidResponse(t *testing.T) {
 	}
 	if err := ReadSSE(strings.NewReader(cut+"data: [DONE]\n"), func(*Chunk) error { return nil }); err != nil {
 		t.Errorf("stream with [DONE]: %v", err)
+	}
+}
+
+func TestDraftCountsReachTheFinalChunk(t *testing.T) {
+	sse := `data: {"choices":[{"index":0,"delta":{"content":"hi"}}]}
+data: {"choices":[{"index":0,"finish_reason":"stop","delta":{}}]}
+data: {"choices":[],"timings":{"predicted_n":42,"predicted_ms":1000,"draft_n":30,"draft_n_accepted":26}}
+data: [DONE]
+`
+	got, err := CollectChat(strings.NewReader(sse), "m", 0, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DraftN != 30 || got.DraftNAccepted != 26 {
+		t.Errorf("draft = %+v, want 30 drafted and 26 accepted", got.Draft)
+	}
+	b, _ := json.Marshal(got)
+	if !strings.Contains(string(b), `"draft_n":30,"draft_n_accepted":26`) || !strings.Contains(string(b), `"done":true`) {
+		t.Errorf("final chunk JSON = %s", b)
+	}
+
+	plain := collectChat(t, "llama_stream.sse")
+	if b, _ := json.Marshal(plain[len(plain)-1]); strings.Contains(string(b), "draft_n") {
+		t.Errorf("a run without drafting reports draft counts: %s", b)
 	}
 }

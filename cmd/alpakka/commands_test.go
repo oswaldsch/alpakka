@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -84,7 +83,7 @@ func TestChatTurnStreamsAndKeepsHistory(t *testing.T) {
 
 	var out, thinking, meta bytes.Buffer
 	c := &chatSession{
-		client:    api.NewClient(&url.URL{Scheme: "http", Host: host}, http.DefaultClient),
+		host:      host,
 		model:     "m",
 		options:   map[string]any{"reasoning_effort": "low"},
 		history:   []api.Message{{Role: "system", Content: "be brief"}},
@@ -129,10 +128,10 @@ func TestChatTurnFailureLeavesHistoryAlone(t *testing.T) {
 		http.Error(w, `{"error":"model 'm' not found"}`, http.StatusNotFound)
 	})
 	c := &chatSession{
-		client: api.NewClient(&url.URL{Scheme: "http", Host: host}, http.DefaultClient),
-		model:  "m",
-		out:    &bytes.Buffer{},
-		meta:   &bytes.Buffer{},
+		host:  host,
+		model: "m",
+		out:   &bytes.Buffer{},
+		meta:  &bytes.Buffer{},
 	}
 	if err := c.turn(t.Context(), "hi"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("err = %v, want the server's message", err)
@@ -341,10 +340,10 @@ func TestChatTurnReportsACutOffAnswer(t *testing.T) {
 		json.NewEncoder(w).Encode(api.ChatResponse{Message: api.Message{Content: "you "}})
 	})
 	c := &chatSession{
-		client: api.NewClient(&url.URL{Scheme: "http", Host: host}, http.DefaultClient),
-		model:  "m",
-		out:    &bytes.Buffer{},
-		meta:   &bytes.Buffer{},
+		host:  host,
+		model: "m",
+		out:   &bytes.Buffer{},
+		meta:  &bytes.Buffer{},
 	}
 	if err := c.turn(t.Context(), "hi"); err == nil || !strings.Contains(err.Error(), "cut off") {
 		t.Fatalf("err = %v, want the answer reported as cut off", err)

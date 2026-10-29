@@ -59,9 +59,25 @@ func ReadSSE(r io.Reader, fn func(*Chunk) error) error {
 	return nil
 }
 
+type Draft struct {
+	DraftN         int `json:"draft_n,omitempty"`
+	DraftNAccepted int `json:"draft_n_accepted,omitempty"`
+}
+
+type ChatResponse struct {
+	api.ChatResponse
+	Draft
+}
+
+type GenerateResponse struct {
+	api.GenerateResponse
+	Draft
+}
+
 type Accumulator struct {
 	FinishReason string
 	Metrics      api.Metrics
+	Draft        Draft
 	tools        map[int]*toolBuilder
 	order        []int
 }
@@ -78,6 +94,9 @@ func (a *Accumulator) Observe(c *Chunk, load, total time.Duration) {
 	}
 	if c.Usage != nil || c.Timings != nil {
 		a.Metrics = c.Metrics(load, total)
+	}
+	if c.Timings != nil && c.Timings.DraftN > 0 {
+		a.Draft = Draft{DraftN: c.Timings.DraftN, DraftNAccepted: c.Timings.DraftNAccepted}
 	}
 	a.observeTools(c)
 }
@@ -141,7 +160,7 @@ func (a *Accumulator) ToolCalls() []api.ToolCall {
 
 func (a *Accumulator) DoneReason() string { return DoneReason(a.FinishReason) }
 
-func Chat(r io.Reader, model string, load time.Duration, start time.Time, emit func(api.ChatResponse) error) error {
+func Chat(r io.Reader, model string, load time.Duration, start time.Time, emit func(ChatResponse) error) error {
 	var acc Accumulator
 
 	err := ReadSSE(r, func(c *Chunk) error {
@@ -151,12 +170,12 @@ func Chat(r io.Reader, model string, load time.Duration, start time.Time, emit f
 			// llama.cpp opens with a role-only delta and closes with a usage-only event, ollama emits neither.
 			return nil
 		}
-		return emit(api.ChatResponse{
+		return emit(ChatResponse{ChatResponse: api.ChatResponse{
 			Model:     model,
 			CreatedAt: time.Now().UTC(),
 			Message:   api.Message{Role: "assistant", Content: content, Thinking: thinking},
 			Done:      false,
-		})
+		}})
 	})
 	if err != nil {
 		return err
@@ -165,12 +184,12 @@ func Chat(r io.Reader, model string, load time.Duration, start time.Time, emit f
 	// Ollama delivers tool calls in their own chunk before the final one and leaves the final
 	// message empty, so a client reading tool_calls from non-final chunks would miss them otherwise.
 	if calls := acc.ToolCalls(); len(calls) > 0 {
-		err := emit(api.ChatResponse{
+		err := emit(ChatResponse{ChatResponse: api.ChatResponse{
 			Model:     model,
 			CreatedAt: time.Now().UTC(),
 			Message:   api.Message{Role: "assistant", ToolCalls: calls},
 			Done:      false,
-		})
+		}})
 		if err != nil {
 			return err
 		}
@@ -179,17 +198,17 @@ func Chat(r io.Reader, model string, load time.Duration, start time.Time, emit f
 	// Ollama's total_duration spans the whole request, so a cold start must not report a total below its load_duration.
 	acc.Metrics.TotalDuration = load + time.Since(start)
 	acc.Metrics.LoadDuration = load
-	return emit(api.ChatResponse{
+	return emit(ChatResponse{ChatResponse: api.ChatResponse{
 		Model:      model,
 		CreatedAt:  time.Now().UTC(),
 		Message:    api.Message{Role: "assistant"},
 		Done:       true,
 		DoneReason: acc.DoneReason(),
 		Metrics:    acc.Metrics,
-	})
+	}, Draft: acc.Draft})
 }
 
-func Generate(r io.Reader, model string, load time.Duration, start time.Time, emit func(api.GenerateResponse) error) error {
+func Generate(r io.Reader, model string, load time.Duration, start time.Time, emit func(GenerateResponse) error) error {
 	var acc Accumulator
 
 	err := ReadSSE(r, func(c *Chunk) error {
@@ -198,13 +217,13 @@ func Generate(r io.Reader, model string, load time.Duration, start time.Time, em
 		if content == "" && thinking == "" {
 			return nil
 		}
-		return emit(api.GenerateResponse{
+		return emit(GenerateResponse{GenerateResponse: api.GenerateResponse{
 			Model:     model,
 			CreatedAt: time.Now().UTC(),
 			Response:  content,
 			Thinking:  thinking,
 			Done:      false,
-		})
+		}})
 	})
 	if err != nil {
 		return err
@@ -213,22 +232,22 @@ func Generate(r io.Reader, model string, load time.Duration, start time.Time, em
 	// Ollama's total_duration spans the whole request, so a cold start must not report a total below its load_duration.
 	acc.Metrics.TotalDuration = load + time.Since(start)
 	acc.Metrics.LoadDuration = load
-	return emit(api.GenerateResponse{
+	return emit(GenerateResponse{GenerateResponse: api.GenerateResponse{
 		Model:      model,
 		CreatedAt:  time.Now().UTC(),
 		Done:       true,
 		DoneReason: acc.DoneReason(),
 		ToolCalls:  acc.ToolCalls(),
 		Metrics:    acc.Metrics,
-	})
+	}, Draft: acc.Draft})
 }
 
-func CollectChat(r io.Reader, model string, load time.Duration, start time.Time) (api.ChatResponse, error) {
+func CollectChat(r io.Reader, model string, load time.Duration, start time.Time) (ChatResponse, error) {
 	var content, thinking bytes.Buffer
-	var final api.ChatResponse
+	var final ChatResponse
 
 	var calls []api.ToolCall
-	err := Chat(r, model, load, start, func(resp api.ChatResponse) error {
+	err := Chat(r, model, load, start, func(resp ChatResponse) error {
 		if !resp.Done {
 			content.WriteString(resp.Message.Content)
 			thinking.WriteString(resp.Message.Thinking)
@@ -248,11 +267,11 @@ func CollectChat(r io.Reader, model string, load time.Duration, start time.Time)
 	return final, nil
 }
 
-func CollectGenerate(r io.Reader, model string, load time.Duration, start time.Time) (api.GenerateResponse, error) {
+func CollectGenerate(r io.Reader, model string, load time.Duration, start time.Time) (GenerateResponse, error) {
 	var content, thinking bytes.Buffer
-	var final api.GenerateResponse
+	var final GenerateResponse
 
-	err := Generate(r, model, load, start, func(resp api.GenerateResponse) error {
+	err := Generate(r, model, load, start, func(resp GenerateResponse) error {
 		if !resp.Done {
 			content.WriteString(resp.Response)
 			thinking.WriteString(resp.Thinking)

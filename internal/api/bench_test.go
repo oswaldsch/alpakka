@@ -79,3 +79,13 @@ func TestAggregatePoolsRunsRatherThanAveragingRates(t *testing.T) {
 		t.Errorf("predict_tps = %v, want 50", got.PredictTPS)
 	}
 }
+
+func TestAggregatePoolsDraftAcceptance(t *testing.T) {
+	got := aggregate([]benchRun{
+		{DraftTokens: 10, DraftAccepted: 9},
+		{DraftTokens: 90, DraftAccepted: 51},
+	})
+	if got.DraftTokens != 100 || got.DraftAccepted != 60 || got.DraftAcceptance != 0.6 {
+		t.Errorf("draft = %d of %d at %v, want 60 of 100 at 0.6", got.DraftAccepted, got.DraftTokens, got.DraftAcceptance)
+	}
+}
