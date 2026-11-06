@@ -352,3 +352,19 @@ func TestChatTurnReportsACutOffAnswer(t *testing.T) {
 		t.Errorf("a cut-off answer went into the history: %v", c.history)
 	}
 }
+
+func TestCheckModelName(t *testing.T) {
+	for _, ok := range []string{
+		"Arkha7/Qwen3.8-27B-Coder390-EfficientThink-Opus5.5-GPT6Astra-Grok4.7-DSV4Pro-K3-SFT-RLOO-MTP-DFlash2",
+		"mine",
+	} {
+		if err := checkModelName(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"a:b", "../up", "a//b", "/abs", "a/", `a\b`} {
+		if err := checkModelName(bad); err == nil {
+			t.Errorf("%q should be refused", bad)
+		}
+	}
+}

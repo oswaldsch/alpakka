@@ -32,7 +32,10 @@ func pull(args []string) error {
 		root       = fs.String("root", "", "write into this root instead of the configured one")
 		force      = fs.Bool("f", false, "replace an existing tag")
 		mmproj     = fs.String("mmproj", "auto", "pull the repo's projector: yes, no or auto")
+		alias      bool
 	)
+	fs.BoolVar(&alias, "alias", false, "ask for a name to store the model under")
+	fs.BoolVar(&alias, "bullshitname", false, "same as -alias")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), pullUsage)
 		fs.PrintDefaults()
@@ -79,6 +82,11 @@ func pull(args []string) error {
 			return err
 		}
 	}
+	if alias {
+		if plan.Name, err = askName(plan.Name); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
@@ -104,7 +112,7 @@ func wantProjector(mode string, plan *hub.Plan, logger *log.Logger) (bool, error
 	}
 	fmt.Fprintf(os.Stderr, "%s has a vision projector (%s). Pull it too? [y/N] ",
 		plan.Repo, plan.Projector.Path)
-	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	answer, err := stdin.ReadString('\n')
 	if err != nil {
 		return false, nil
 	}
@@ -130,6 +138,44 @@ func isTerminal(f *os.File) bool {
 	target, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(int(f.Fd())))
 	return err == nil &&
 		(strings.HasPrefix(target, "/dev/pts/") || strings.HasPrefix(target, "/dev/tty"))
+}
+
+var stdin = bufio.NewReader(os.Stdin)
+
+func askName(derived string) (string, error) {
+	if !onTerminal() {
+		return "", fmt.Errorf("-alias needs a terminal to ask for the name")
+	}
+	for {
+		fmt.Fprintf(os.Stderr, "Name [%s]: ", derived)
+		answer, err := stdin.ReadString('\n')
+		answer = strings.TrimSpace(answer)
+		if answer == "" {
+			if err != nil {
+				return "", fmt.Errorf("no name given")
+			}
+			return derived, nil
+		}
+		if bad := checkModelName(answer); bad == nil {
+			return answer, nil
+		} else if err != nil {
+			return "", bad
+		} else {
+			fmt.Fprintln(os.Stderr, bad)
+		}
+	}
+}
+
+func checkModelName(name string) error {
+	if strings.Contains(name, ":") {
+		return fmt.Errorf("%q: a colon would split off a tag", name)
+	}
+	for _, seg := range strings.Split(name, "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.Contains(seg, `\`) {
+			return fmt.Errorf("%q: not a usable model path", name)
+		}
+	}
+	return nil
 }
 
 func writableRoot(cfg config.Config, override string) (string, error) {
