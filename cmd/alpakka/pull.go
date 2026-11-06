@@ -60,6 +60,9 @@ func pull(args []string) error {
 
 	logger := log.New(os.Stderr, "", log.LstdFlags)
 	client := hub.NewClient(logger.Printf)
+	if stderrOnTerminal() {
+		client.Bar = newPullBar(os.Stderr, stderrWidth)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

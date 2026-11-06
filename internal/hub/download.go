@@ -92,7 +92,15 @@ func (c *Client) fetch(ctx context.Context, url, part string, have, size int64) 
 	}
 	defer f.Close()
 
-	n, err := io.Copy(f, c.progress(filepath.Base(part), have, size, resp.Body))
+	var body io.Reader
+	if c.Bar != nil {
+		bar := c.Bar(filepath.Base(part), size)
+		defer bar.Close()
+		body = barReader(bar, have, resp.Body)
+	} else {
+		body = c.progress(filepath.Base(part), have, size, resp.Body)
+	}
+	n, err := io.Copy(f, body)
 	have += n
 	if err != nil {
 		return have, err
@@ -117,6 +125,16 @@ func (c *Client) progress(name string, done, total int64, r io.Reader) io.Reader
 				c.Logf("pull %s: %s at %.0f MiB/s", name, human(done), rate)
 			}
 		}
+		return n, err
+	})
+}
+
+func barReader(bar Bar, done int64, r io.Reader) io.Reader {
+	bar.Set(done)
+	return readerFunc(func(p []byte) (int, error) {
+		n, err := r.Read(p)
+		done += int64(n)
+		bar.Set(done)
 		return n, err
 	})
 }

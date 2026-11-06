@@ -25,6 +25,12 @@ type Client struct {
 	Endpoint string
 	Token    string
 	Logf     func(string, ...any)
+	Bar      func(name string, total int64) Bar
+}
+
+type Bar interface {
+	Set(done int64)
+	Close()
 }
 
 // The token comes from the environment, the only way a gated repo pulls without prompting.
