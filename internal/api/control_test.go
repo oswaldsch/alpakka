@@ -47,6 +47,16 @@ func TestLogsRejectsABadLineCount(t *testing.T) {
 	}
 }
 
+// A bad line count is rejected even while following, so a mis-flagged --follow
+// fails fast rather than blocking forever waiting for a server.
+func TestLogsRejectsABadLineCountWhileFollowing(t *testing.T) {
+	for _, n := range []string{"0", "-3"} {
+		if w := do(t, testServer(t), http.MethodGet, "/alpakka/logs?follow=1&n="+n, ""); w.Code != http.StatusBadRequest {
+			t.Errorf("n=%s: status = %d, want 400", n, w.Code)
+		}
+	}
+}
+
 func TestUnloadAcceptsForce(t *testing.T) {
 	w := do(t, testServer(t), http.MethodPost, "/alpakka/unload", `{"force":true}`)
 	if w.Code != http.StatusOK {

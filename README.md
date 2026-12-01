@@ -156,6 +156,7 @@ git diff | alpakka run qwen3.8-27b "review this"            # the diff follows t
 alpakka stop                               # unload now rather than at keep_alive
 alpakka stop --force                       # without waiting for a response in progress
 alpakka logs -n 200                        # llama-server's stderr for the last load
+alpakka logs --follow (or -f)              # stream new lines until the server exits or Ctrl-C
 alpakka version                            # alpakka, llama-server, and which flags it has
 ```
 
@@ -189,6 +190,10 @@ different model is loaded.
 stderr at most. It is kept after the process exits, so it still explains a load
 that failed or a model that was evicted. The header goes to stderr and the lines
 to stdout, for grep.
+
+`--follow` (or `-f`) instead streams new lines as they are written, until the
+server stops or Ctrl-C is pressed; if no server is running yet it waits for one
+to start. The header still goes to stderr.
 
 `version` runs the configured `llama-server --version` and checks its `--help`
 for the flags `setup.sh` checks: it exits non-zero when one alpakka passes on

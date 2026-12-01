@@ -32,6 +32,9 @@ type Supervisor struct {
 	cur *Instance
 	// Kept after cur is torn down, so the log of a failed or evicted load can still be read.
 	last *Instance
+	// A --follow that started before any server exists waits on one of these to
+	// be signalled when the first instance starts.
+	waiters []chan *Instance
 }
 
 var ErrNotLoaded = errors.New("not loaded")
@@ -90,6 +93,7 @@ func (s *Supervisor) Ensure(ctx context.Context, rt config.Runtime) (*Instance, 
 		s.cur = inst
 		s.last = inst
 		s.mu.Unlock()
+		s.notifyStarted(inst)
 
 		if err := inst.wait(ctx); err != nil {
 			s.mu.Lock()
@@ -144,6 +148,42 @@ func (s *Supervisor) Last() *Instance {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.last
+}
+
+// WaitLast returns the last instance, blocking until one starts if none exists
+// yet. A context that is canceled before any instance returns nil.
+func (s *Supervisor) WaitLast(ctx context.Context) *Instance {
+	s.mu.Lock()
+	if inst := s.last; inst != nil {
+		s.mu.Unlock()
+		return inst
+	}
+	ch := make(chan *Instance, 1)
+	s.waiters = append(s.waiters, ch)
+	// The instance may have started between the read and the append.
+	if inst := s.last; inst != nil {
+		s.mu.Unlock()
+		return inst
+	}
+	s.mu.Unlock()
+
+	select {
+	case inst := <-ch:
+		return inst
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// notifyStarted wakes every follower waiting for the first instance to appear.
+func (s *Supervisor) notifyStarted(inst *Instance) {
+	s.mu.Lock()
+	waiters := s.waiters
+	s.waiters = nil
+	s.mu.Unlock()
+	for _, ch := range waiters {
+		ch <- inst
+	}
 }
 
 // Unload stops the resident process ahead of its keep-alive and returns the model it

@@ -605,6 +605,106 @@ func readyInstance(model string) *Instance {
 	return i
 }
 
+// A follower reads the current tail and then every line recorded after it
+// subscribed, with no gap, no double, and nothing leaking to a later follower.
+func TestSubscribeDeliversTheTailThenNewLines(t *testing.T) {
+	i := &Instance{
+		rt:      config.Runtime{Model: "qwen"},
+		log:     newRing(16),
+		notable: newRing(4),
+	}
+	i.idle = sync.NewCond(&i.mu)
+
+	for _, line := range []string{"one", "two", "three"} {
+		i.record(line)
+	}
+
+	tail, lines, cancel := i.Subscribe(2)
+	defer cancel()
+
+	if len(tail) != 2 || tail[0] != "two" || tail[1] != "three" {
+		t.Fatalf("initial tail = %v, want the last two lines", tail)
+	}
+
+	i.record("four")
+	if got, ok := <-lines; !ok || got != "four" {
+		t.Fatalf("new line = %q, %v; want \"four\", true", got, ok)
+	}
+
+	// A second follower subscribes after "four", so it must not see it.
+	_, lines2, cancel2 := i.Subscribe(2)
+	defer cancel2()
+	i.record("five")
+	if got, ok := <-lines2; !ok || got != "five" {
+		t.Fatalf("second follower saw %q, want only \"five\"", got)
+	}
+}
+
+// The follower's channel closes when the instance exits, so the stream ends
+// rather than hanging.
+func TestSubscribeClosesWhenTheInstanceExits(t *testing.T) {
+	i := &Instance{
+		rt:      config.Runtime{Model: "qwen"},
+		log:     newRing(4),
+		notable: newRing(4),
+	}
+	i.idle = sync.NewCond(&i.mu)
+
+	_, lines, cancel := i.Subscribe(2)
+	defer cancel()
+
+	i.closeFollowers()
+	if _, ok := <-lines; ok {
+		t.Fatal("a follower's channel stayed open after the instance exited")
+	}
+}
+
+func TestWaitLastReturnsTheLastInstance(t *testing.T) {
+	s := New(config.Llama{}, nil, nil)
+	s.last = readyInstance("qwen")
+
+	if got := s.WaitLast(context.Background()); got == nil || got.Runtime().Model != "qwen" {
+		t.Fatalf("WaitLast = %v, want the resident instance", got)
+	}
+}
+
+// A follow that starts before any server waits for the first instance to appear.
+func TestWaitLastWaitsForTheFirstInstance(t *testing.T) {
+	s := New(config.Llama{}, nil, nil)
+
+	done := make(chan *Instance, 1)
+	go func() { done <- s.WaitLast(context.Background()) }()
+
+	select {
+	case <-done:
+		t.Fatal("WaitLast returned before any instance existed")
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	s.last = readyInstance("qwen")
+	s.notifyStarted(s.last)
+
+	select {
+	case got := <-done:
+		if got.Runtime().Model != "qwen" {
+			t.Errorf("WaitLast = %q, want qwen", got.Runtime().Model)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("WaitLast never woke when the instance started")
+	}
+}
+
+func TestWaitLastReturnsNilWhenTheContextIsCancelled(t *testing.T) {
+	s := New(config.Llama{}, nil, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+
+	if got := s.WaitLast(ctx); got != nil {
+		t.Errorf("WaitLast with a cancelled context = %v, want nil", got)
+	}
+}
+
 func TestUnloadStopsOnlyTheNamedModel(t *testing.T) {
 	s := New(config.Llama{}, nil, nil)
 	ctx := context.Background()

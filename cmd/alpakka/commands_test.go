@@ -211,6 +211,46 @@ func TestPrintLogsKeepsTheHeaderOffStdout(t *testing.T) {
 	}
 }
 
+func TestFollowLogsStreamsTheHeaderThenEachLine(t *testing.T) {
+	var out, meta bytes.Buffer
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query().Get("follow"); got != "1" {
+			t.Errorf("follow = %q, want 1", got)
+		}
+		if got := r.URL.Query().Get("n"); got != "150" {
+			t.Errorf("n = %q, want 150", got)
+		}
+
+		flusher, _ := w.(http.Flusher)
+		w.Header().Set("Content-Type", "application/json")
+
+		// The initial value carries the header and the current tail.
+		_ = json.NewEncoder(w).Encode(logsResponse{
+			Model: "qwen3:0.6b", Running: true, Lines: []string{"booted", "ready"},
+		})
+		flusher.Flush()
+
+		// Each new line a separate value.
+		for _, line := range []string{"layer offloaded", "processing"} {
+			_ = json.NewEncoder(w).Encode(logsResponse{Lines: []string{line}})
+			flusher.Flush()
+		}
+	}))
+	defer srv.Close()
+
+	if err := followLogs(&out, &meta, strings.TrimPrefix(srv.URL, "http://"), 150); err != nil {
+		t.Fatalf("followLogs: %v", err)
+	}
+
+	if got := out.String(); got != "booted\nready\nlayer offloaded\nprocessing\n" {
+		t.Errorf("log lines = %q, want the tail then each new line", got)
+	}
+	if !strings.Contains(meta.String(), "qwen3:0.6b, running") {
+		t.Errorf("header missing from stderr: %q", meta.String())
+	}
+}
+
 func TestPrintShow(t *testing.T) {
 	var out bytes.Buffer
 	printShow(&out, "qwen3:0.6b", api.ShowResponse{

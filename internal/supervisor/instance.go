@@ -34,6 +34,12 @@ type Instance struct {
 	log     *ring
 	notable *ring
 
+	// logMu guards the ring and the followers' channels together, so a
+	// follower's snapshot-and-subscribe and record's write-and-deliver cannot
+	// interleave into a missed or duplicated line.
+	logMu     sync.Mutex
+	followers []chan string
+
 	mu        sync.Mutex
 	idle      *sync.Cond
 	inflight  int
@@ -171,8 +177,20 @@ func (i *Instance) wait(ctx context.Context) error {
 }
 
 func (i *Instance) record(line string) {
+	// logMu guards both the ring below and the followers' channels, so a
+	// subscriber added in this window cannot miss or double a line.
+	i.logMu.Lock()
 	i.log.add(line)
 	i.observe(line)
+	for _, ch := range i.followers {
+		// Non-blocking: a slow follower must never stall the copier feeding the
+		// model, whose stderr would otherwise back up and hang generation.
+		select {
+		case ch <- line:
+		default:
+		}
+	}
+	i.logMu.Unlock()
 }
 
 // Bounds an unterminated tail so a child writing without newlines cannot grow the buffer forever.
@@ -291,6 +309,7 @@ func (i *Instance) reap() {
 	// Anything blocked waiting for this instance to go idle never will.
 	i.idle.Broadcast()
 	i.mu.Unlock()
+	i.closeFollowers()
 	_ = err
 }
 
@@ -442,6 +461,47 @@ func (i *Instance) stop() {
 }
 
 func (i *Instance) Log(n int) string { return i.log.tail(n) }
+
+// Subscribe hands over every line recorded after this call, starting with the
+// last n the ring still holds, so a follower reads the current tail and then
+// each new line with no gap and no double. The channel closes when the instance
+// exits.
+func (i *Instance) Subscribe(n int) (tail []string, lines <-chan string, unsubscribe func()) {
+	i.logMu.Lock()
+	defer i.logMu.Unlock()
+
+	ch := make(chan string, 128)
+	i.followers = append(i.followers, ch)
+	// Read the tail under logMu, the same lock record delivers through, so no
+	// line recorded now is both in tail and on the channel.
+	if joined := i.log.tail(n); joined != "" {
+		tail = strings.Split(joined, "\n")
+	}
+	unsubscribe = func() {
+		i.logMu.Lock()
+		defer i.logMu.Unlock()
+		for idx, c := range i.followers {
+			if c == ch {
+				i.followers = append(i.followers[:idx], i.followers[idx+1:]...)
+				close(ch)
+				return
+			}
+		}
+	}
+	return tail, ch, unsubscribe
+}
+
+// Closes every follower channel once the instance is gone, so a stream ends
+// rather than hanging when the server it followed exits.
+func (i *Instance) closeFollowers() {
+	i.logMu.Lock()
+	followers := i.followers
+	i.followers = nil
+	i.logMu.Unlock()
+	for _, ch := range followers {
+		close(ch)
+	}
+}
 
 type ring struct {
 	mu    sync.Mutex

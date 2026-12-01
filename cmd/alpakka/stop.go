@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -92,7 +95,14 @@ type logsResponse struct {
 func logs(args []string) error {
 	fs := flag.NewFlagSet("logs", flag.ExitOnError)
 	host := hostFlags(fs)
-	n := fs.Int("n", 100, "number of lines, at most 400")
+	n := fs.Int("n", 100, "number of lines to show initially, at most 400")
+	var follow bool
+	fs.BoolVar(&follow, "follow", false, "keep printing new lines as they are logged")
+	fs.BoolVar(&follow, "f", false, "shorthand for --follow")
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), logsUsage)
+		fs.PrintDefaults()
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -103,6 +113,9 @@ func logs(args []string) error {
 	if err != nil {
 		return err
 	}
+	if follow {
+		return followLogs(os.Stdout, os.Stderr, addr, *n)
+	}
 	var resp logsResponse
 	if err := getJSON(addr, "/alpakka/logs?n="+strconv.Itoa(*n), &resp); err != nil {
 		return err
@@ -110,6 +123,67 @@ func logs(args []string) error {
 	printLogs(os.Stdout, os.Stderr, resp, time.Now())
 	return nil
 }
+
+// logs --follow reads the stream the server opens on GET /alpakka/logs?follow=1:
+// the header and initial tail first, then each new line as it is logged, until
+// the server exits or the user leaves with Ctrl-C.
+func followLogs(out, meta io.Writer, addr string, n int) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"http://"+addr+"/alpakka/logs?follow=1&n="+strconv.Itoa(n), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil // left with Ctrl-C before connecting
+		}
+		return fmt.Errorf("is alpakka running? %w", err)
+	}
+	defer resp.Body.Close()
+
+	dec := json.NewDecoder(resp.Body)
+	var initial logsResponse
+	if err := decodeResponse(resp, "/alpakka/logs", &initial); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	printLogs(out, meta, initial, time.Now())
+
+	for {
+		var event struct {
+			Lines []string `json:"lines"`
+		}
+		if err := dec.Decode(&event); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			if errors.Is(err, io.EOF) {
+				return nil // the stream ended, e.g. the server stopped
+			}
+			return err
+		}
+		for _, line := range event.Lines {
+			fmt.Fprintln(out, line)
+		}
+	}
+}
+
+const logsUsage = `alpakka logs [--follow] [-n N]
+
+Prints llama-server's stderr for the last load. The header goes to stderr and
+the lines to stdout, so the lines alone can be piped into grep.
+
+--follow keeps printing new lines as they are logged and stops when the server
+exits, or with Ctrl-C. It waits for a server to start if none is running yet.
+
+-n shows the last N lines first, at most 400.
+`
 
 // The header goes to stderr so the lines alone can be piped into grep.
 func printLogs(out, meta io.Writer, resp logsResponse, now time.Time) {
