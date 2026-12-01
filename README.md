@@ -123,12 +123,16 @@ without `-f`. `HF_TOKEN` is used for gated repos.
 `alpakka list` (or `ls`) and `alpakka ps` print what the running server can
 serve and what it has loaded. They ask the server rather than the store, since
 `-models` may point it at other roots than the config. `-host` picks another
-server. `ps` also shows the layer offload and whether a response is generating,
-and `ps -v` adds the KV cache, any weights on the CPU, uptime, and the runtime
-settings llama-server was started with.
+server. `ps` also shows the layer offload and what the model is doing: `prefilling`
+because the prompt is still being evaluated, `generating` once the first token
+has arrived, or `idle` otherwise, and while busy it prints the tokens per second
+of the phase that is running. `ps -v` adds the KV cache, any weights on the CPU,
+uptime, both token rates, and the runtime settings llama-server was started with.
 
 `/api/ps` carries that under an `alpakka` key beside ollama's own fields, which
-ollama clients ignore: `runtime`, `fit`, `started_at`, `uptime_ms` and `busy`.
+ollama clients ignore: `runtime`, `fit`, `started_at`, `uptime_ms`, `busy`, and a
+`status` with the current `phase` (`idle`, `prefilling`, or `generating`) and the
+tokens-per-second of each phase.
 
 `alpakka rm` is the other half of `pull`, and works on the store directly:
 

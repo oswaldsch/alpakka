@@ -48,6 +48,11 @@ type Instance struct {
 	expiresAt time.Time
 	fit       Fit
 	kvBuf     map[string]float64
+
+	// statMu guards status, so a live query via `alpakka ps` never races a request
+	// that is updating the model's phase or token rate.
+	statMu sync.Mutex
+	status Status
 }
 
 type Fit struct {
@@ -123,6 +128,66 @@ func (i *Instance) Busy() bool {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	return i.inflight > 0
+}
+
+// StatusPhase is what alpakka observes the model doing during a request. The
+// transition from prefilling to generating mirrors how llama.cpp works: it evaluates
+// the whole prompt before emitting the first decoded token.
+type StatusPhase int
+
+const (
+	StatusIdle StatusPhase = iota
+	StatusPrefilling
+	StatusGenerating
+)
+
+func (p StatusPhase) String() string {
+	switch p {
+	case StatusPrefilling:
+		return "prefilling"
+	case StatusGenerating:
+		return "generating"
+	default:
+		return "idle"
+	}
+}
+
+// Status is the model's current activity, as reported by `alpakka ps`: which phase
+// it is in and how fast each phase is running.
+type Status struct {
+	Phase StatusPhase
+	// Tokens per second in each phase. PromptTPS is known only once prefilling
+	// finishes, so it is zero until then; DecodeTPS fills in as tokens are decoded.
+	PromptTPS float64
+	DecodeTPS float64
+}
+
+// SetStatus records the phase the model is in, and SetMetrics records the measured
+// token rates of the just-finished request. A request in flight is always in one of
+// the busy phases, so idle is only reached once it ends.
+func (i *Instance) SetStatus(phase StatusPhase) {
+	i.statMu.Lock()
+	defer i.statMu.Unlock()
+	i.status.Phase = phase
+}
+
+func (i *Instance) SetMetrics(promptTPS, decodeTPS float64) {
+	i.statMu.Lock()
+	defer i.statMu.Unlock()
+	i.status.PromptTPS = promptTPS
+	i.status.DecodeTPS = decodeTPS
+}
+
+// Status returns the current activity, resolving to idle when nothing is in flight
+// so a query never reports a stale phase after a request ends.
+func (i *Instance) Status() Status {
+	i.statMu.Lock()
+	defer i.statMu.Unlock()
+	st := i.status
+	if !i.Busy() {
+		st.Phase = StatusIdle
+	}
+	return st
 }
 
 func (i *Instance) waitIdle(ctx context.Context) error {

@@ -79,6 +79,43 @@ func TestPrintPSFoldsInTheProcessStatus(t *testing.T) {
 	}
 }
 
+func TestPrintPSShowsPrefillAndDecodeRates(t *testing.T) {
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	var e psEntry
+	e.Name = "qwen:q3"
+	e.ExpiresAt = now.Add(-time.Second)
+
+	var out bytes.Buffer
+	// Prefilling with a known prefill rate shows the prefill tok/s.
+	e.Alpakka.Busy = true
+	e.Alpakka.Status.Phase = "prefilling"
+	e.Alpakka.Status.PromptTPS = 48.4
+	out.Reset()
+	printPS(&out, psResponse{Models: []psEntry{e}}, false, now)
+	if !strings.Contains(out.String(), "prefilling") || !strings.Contains(out.String(), "48 tok/s") {
+		t.Errorf("prefill output missing state and rate:\n%s", out.String())
+	}
+
+	// Generating with a known decode rate shows the decode tok/s.
+	e.Alpakka.Status.Phase = "generating"
+	e.Alpakka.Status.PromptTPS = 48.4
+	e.Alpakka.Status.DecodeTPS = 31
+	out.Reset()
+	printPS(&out, psResponse{Models: []psEntry{e}}, false, now)
+	if !strings.Contains(out.String(), "generating") || !strings.Contains(out.String(), "31 tok/s") {
+		t.Errorf("generate output missing state and rate:\n%s", out.String())
+	}
+
+	// Idle shows no rate.
+	e.Alpakka.Busy = false
+	e.Alpakka.Status.Phase = "idle"
+	out.Reset()
+	printPS(&out, psResponse{Models: []psEntry{e}}, false, now)
+	if !strings.Contains(out.String(), "idle") || strings.Contains(out.String(), "tok/s") {
+		t.Errorf("idle output wrong:\n%s", out.String())
+	}
+}
+
 func TestListAndPSReadTheRunningServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

@@ -76,6 +76,11 @@ type psEntry struct {
 		} `json:"fit"`
 		StartedAt time.Time `json:"started_at"`
 		Busy      bool      `json:"busy"`
+		Status    struct {
+			Phase     string  `json:"phase"`
+			PromptTPS float64 `json:"prompt_tok_sec"`
+			DecodeTPS float64 `json:"decode_tok_sec"`
+		} `json:"status"`
 	} `json:"alpakka"`
 }
 
@@ -175,10 +180,7 @@ func printPS(w io.Writer, resp psResponse, verbose bool, now time.Time) {
 		if a.Fit.TotalLayers > 0 {
 			layers = fmt.Sprintf("%d/%d", a.Fit.OffloadedLayers, a.Fit.TotalLayers)
 		}
-		state := "idle"
-		if a.Busy {
-			state = "generating"
-		}
+		state := phaseLabel(a.Busy, a.Status.Phase, a.Status.PromptTPS, a.Status.DecodeTPS)
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", m.Name, m.Details.QuantizationLevel,
 			humanBytes(m.SizeVRAM), m.ContextLength, layers, state, until(m.ExpiresAt, now))
 	}
@@ -201,6 +203,12 @@ func printPS(w io.Writer, resp psResponse, verbose bool, now time.Time) {
 		}
 		if a.Fit.CPUBufferMiB > 0 {
 			fmt.Fprintf(tw, "  weights on CPU\t%.0f MiB\n", a.Fit.CPUBufferMiB)
+		}
+		if a.Status.PromptTPS > 0 {
+			fmt.Fprintf(tw, "  prefill\t%.0f tok/s\n", a.Status.PromptTPS)
+		}
+		if a.Status.DecodeTPS > 0 {
+			fmt.Fprintf(tw, "  decode\t%.0f tok/s\n", a.Status.DecodeTPS)
 		}
 		fmt.Fprintf(tw, "  runtime\t%s\n", runtimeSettings(a.Runtime))
 		tw.Flush()
@@ -226,6 +234,34 @@ func runtimeSettings(rt config.Runtime) string {
 		}
 	}
 	return strings.Join(out, " ")
+}
+
+// phaseLabel renders the STATE column: the model's current phase, plus the tokens
+// per second of that phase when a rate is known. During prefilling llama.cpp has not
+// finished the prompt yet, so the prefill rate is reported once it is known; decode
+// fills in as tokens are generated. An older server that only sends busy falls back
+// to idle/generating.
+func phaseLabel(busy bool, phase string, promptTPS, decodeTPS float64) string {
+	switch phase {
+	case "prefilling", "generating", "idle":
+	default:
+		if busy {
+			phase = "generating"
+		} else {
+			phase = "idle"
+		}
+	}
+	var rate float64
+	switch phase {
+	case "prefilling":
+		rate = promptTPS
+	case "generating":
+		rate = decodeTPS
+	}
+	if rate > 0 {
+		return fmt.Sprintf("%s %.0f tok/s", phase, rate)
+	}
+	return phase
 }
 
 func humanBytes(n int64) string {

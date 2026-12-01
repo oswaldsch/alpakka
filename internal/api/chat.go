@@ -12,6 +12,7 @@ import (
 
 	"github.com/oswaldsch/alpakka/internal/gguf"
 	"github.com/oswaldsch/alpakka/internal/store"
+	"github.com/oswaldsch/alpakka/internal/supervisor"
 	"github.com/oswaldsch/alpakka/internal/translate"
 )
 
@@ -56,19 +57,36 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	model := inst.Runtime().Model
 
 	if !stream {
+		inst.SetStatus(supervisor.StatusPrefilling)
 		out, err := translate.CollectChat(resp.Body, model, load, start)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		inst.SetStatus(supervisor.StatusIdle)
+		inst.SetMetrics(metricsTPS(out.Metrics))
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
 
+	// The prompt is evaluated before the first token arrives, so the model is
+	// "prefilling" during that gap and switches to "generating" on the first token.
+	inst.SetStatus(supervisor.StatusPrefilling)
+	prefilling := true
+	var metrics api.Metrics
 	send := startNDJSON(w)
 	err = translate.Chat(resp.Body, model, load, start, func(chunk translate.ChatResponse) error {
+		if prefilling {
+			prefilling = false
+			inst.SetStatus(supervisor.StatusGenerating)
+		}
+		if chunk.Done {
+			metrics = chunk.Metrics
+		}
 		return send(chunk)
 	})
+	inst.SetStatus(supervisor.StatusIdle)
+	inst.SetMetrics(metricsTPS(metrics))
 	if err != nil {
 		s.logf("chat stream ended early: %v", err)
 	}
@@ -120,19 +138,36 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	model := inst.Runtime().Model
 
 	if !stream {
+		inst.SetStatus(supervisor.StatusPrefilling)
 		out, err := translate.CollectGenerate(resp.Body, model, load, start)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		inst.SetStatus(supervisor.StatusIdle)
+		inst.SetMetrics(metricsTPS(out.Metrics))
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
 
+	// The prompt is evaluated before the first token arrives, so the model is
+	// "prefilling" during that gap and switches to "generating" on the first token.
+	inst.SetStatus(supervisor.StatusPrefilling)
+	prefilling := true
+	var metrics api.Metrics
 	send := startNDJSON(w)
 	err = translate.Generate(resp.Body, model, load, start, func(chunk translate.GenerateResponse) error {
+		if prefilling {
+			prefilling = false
+			inst.SetStatus(supervisor.StatusGenerating)
+		}
+		if chunk.Done {
+			metrics = chunk.Metrics
+		}
 		return send(chunk)
 	})
+	inst.SetStatus(supervisor.StatusIdle)
+	inst.SetMetrics(metricsTPS(metrics))
 	if err != nil {
 		s.logf("generate stream ended early: %v", err)
 	}

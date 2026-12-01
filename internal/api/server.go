@@ -232,10 +232,20 @@ type psDetail struct {
 	UptimeMS  float64        `json:"uptime_ms"`
 	// A response is streaming, so a reload or an unload would wait for it.
 	Busy bool `json:"busy"`
+	// What the model is doing while busy, plus how fast each phase is running.
+	Status psStatus `json:"status"`
 }
 
 type psResponse struct {
 	Models []psModel `json:"models"`
+}
+
+// psStatus is what `alpakka ps` shows for the model's current activity: the phase
+// (idle, prefilling, or generating) and the tokens-per-second of each phase.
+type psStatus struct {
+	Phase     string  `json:"phase"`
+	PromptTPS float64 `json:"prompt_tok_sec"`
+	DecodeTPS float64 `json:"decode_tok_sec"`
 }
 
 func (s *Server) handlePS(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +275,7 @@ func (s *Server) handlePS(w http.ResponseWriter, r *http.Request) {
 				StartedAt: inst.StartedAt(),
 				UptimeMS:  msOf(time.Since(inst.StartedAt())),
 				Busy:      inst.Busy(),
+				Status:    statusOf(inst.Status()),
 			},
 		})
 	}
@@ -373,4 +384,22 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// statusOf maps the instance's phase to the string `alpakka ps` prints, so both
+// the CLI and the API agree on the wording.
+func statusOf(st supervisor.Status) psStatus {
+	ps := psStatus{Phase: st.Phase.String()}
+	ps.PromptTPS = st.PromptTPS
+	ps.DecodeTPS = st.DecodeTPS
+	return ps
+}
+
+// metricsTPS turns llama.cpp's eval timings into a rate for each phase: how fast
+// the prompt was evaluated and how fast tokens are being decoded. Each uses its own
+// count and duration, since they are independent phases.
+func metricsTPS(m api.Metrics) (prompt, decode float64) {
+	prompt = rate(m.PromptEvalCount, m.PromptEvalDuration)
+	decode = rate(m.EvalCount, m.EvalDuration)
+	return
 }
