@@ -22,13 +22,18 @@ func Args(rt config.Runtime, port int) []string {
 		// chat_template_kwargs, which reasoning_effort rides on.
 		"--jinja",
 
-		// Never let llama.cpp quietly shrink context or offload to make something fit.
-		// A silently downgraded load is the failure this project exists to avoid.
-		"--fit", "off",
-
-		"-ngl", strconv.Itoa(rt.NumGPU),
 		"--parallel", strconv.Itoa(rt.Parallel),
 		"-c", strconv.Itoa(rt.NumCtx),
+	}
+
+	// Never let llama.cpp quietly shrink context or offload to make something fit.
+	// A silently downgraded load is the failure this project exists to avoid.
+	// fit aborts when -ngl is given, and num_ctx still pins the context; a layer it
+	// leaves on the CPU fails the fit check.
+	if rt.FitTarget != "" {
+		args = append(args, "--fit", "on", "--fit-target", rt.FitTarget)
+	} else {
+		args = append(args, "--fit", "off", "-ngl", strconv.Itoa(rt.NumGPU))
 	}
 
 	// llama-server serves /v1/embeddings only when started for it and then refuses
@@ -130,6 +135,9 @@ func Args(rt config.Runtime, port int) []string {
 		}
 		if rt.SpecDraftSampling != "" {
 			args = append(args, "--spec-draft-sampling", rt.SpecDraftSampling)
+		}
+		if rt.SpecDraftModel != "" {
+			args = append(args, "--spec-draft-model", rt.SpecDraftModel)
 		}
 	}
 

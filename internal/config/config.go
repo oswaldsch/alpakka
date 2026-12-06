@@ -100,6 +100,8 @@ type Profile struct {
 	SpecDraftHeadRows *int    `toml:"spec_draft_head_rows"`
 	SpecDraftNUBatch  *int    `toml:"spec_draft_n_ubatch"`
 	SpecDraftSampling *string `toml:"spec_draft_sampling"`
+	SpecDraftModel    *string `toml:"spec_draft_model" option:"-"`
+	FitTarget         *string `toml:"fit_target"`
 	NumGPU            *int    `toml:"num_gpu"`
 	// Lets a bounded -ngl profile leave layers on the CPU. Unset keeps the strict fit check.
 	AllowPartialOffload *bool `toml:"allow_partial_offload"`
@@ -293,6 +295,8 @@ var ValidLoadModes = []string{"auto", "none", "mmap", "mlock", "mmap+mlock", "di
 
 var ValidSplitModes = []string{"none", "layer", "row", "tensor"}
 
+var reFitTarget = regexp.MustCompile(`^[0-9]+(,[0-9]+)*$`)
+
 var reTensorSplit = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?)*$`)
 
 // Qwen templates reject anything else and silently promote "high" to "xhigh".
@@ -367,6 +371,9 @@ func (p Profile) Validate() error {
 	if p.TensorSplit != nil && !reTensorSplit.MatchString(*p.TensorSplit) {
 		return fmt.Errorf("tensor_split %q: must be comma-separated proportions such as \"12,6\"", *p.TensorSplit)
 	}
+	if p.FitTarget != nil && !reFitTarget.MatchString(*p.FitTarget) {
+		return fmt.Errorf("fit_target %q: must be comma-separated MiB per device such as \"256,512\"", *p.FitTarget)
+	}
 	if p.MainGPU != nil && *p.MainGPU < 0 {
 		return fmt.Errorf("main_gpu must not be negative, got %d", *p.MainGPU)
 	}
@@ -419,6 +426,8 @@ type Runtime struct {
 	SpecDraftHeadRows   int    `json:"spec_draft_head_rows"`
 	SpecDraftNUBatch    int    `json:"spec_draft_n_ubatch"`
 	SpecDraftSampling   string `json:"spec_draft_sampling"`
+	SpecDraftModel      string `json:"spec_draft_model"`
+	FitTarget           string `json:"fit_target"`
 	NumGPU              int    `json:"num_gpu"`
 	AllowPartialOffload bool   `json:"allow_partial_offload"`
 	GPUVRAMCapMiB       int    `json:"gpu_vram_cap_mib"`
@@ -466,6 +475,8 @@ func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool)
 		SpecDraftHeadRows:     deref(p.SpecDraftHeadRows, 0),
 		SpecDraftNUBatch:      deref(p.SpecDraftNUBatch, 0),
 		SpecDraftSampling:     deref(p.SpecDraftSampling, ""),
+		SpecDraftModel:        deref(p.SpecDraftModel, ""),
+		FitTarget:             strings.ReplaceAll(deref(p.FitTarget, ""), " ", ""),
 		NumGPU:                deref(p.NumGPU, 99),
 		AllowPartialOffload:   deref(p.AllowPartialOffload, false),
 		GPUVRAMCapMiB:         deref(p.GPUVRAMCapMiB, 0),

@@ -451,6 +451,7 @@ func TestRejectsBadBatchAndLoadMode(t *testing.T) {
 		"num_ubatch":          {"num_ubatch": -1.0},
 		"spec_draft_n_ubatch": {"spec_draft_n_ubatch": 0.0},
 		"spec_draft_sampling": {"spec_draft_sampling": "random"},
+		"fit_target":          {"fit_target": "256,lots"},
 	} {
 		if _, err := Apply(Profile{}, opts); err == nil {
 			t.Errorf("%s: accepted %v", name, opts)
@@ -488,5 +489,12 @@ func TestEveryOptionRejectsTheWrongType(t *testing.T) {
 		if _, ok := optionFields[key]; ok {
 			t.Errorf("%s is settable per request", key)
 		}
+	}
+}
+
+func TestSpecDraftModelIsNotARequestOption(t *testing.T) {
+	p, err := Apply(Profile{}, map[string]any{"spec_draft_model": "/etc/passwd"})
+	if err != nil || p.SpecDraftModel != nil {
+		t.Errorf("request set spec_draft_model: %v %v", p.SpecDraftModel, err)
 	}
 }

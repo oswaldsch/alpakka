@@ -375,6 +375,12 @@ func describeChange(old, new config.Runtime) string {
 		diffs = append(diffs, fmt.Sprintf("spec_draft_sampling %q -> %q",
 			old.SpecDraftSampling, new.SpecDraftSampling))
 	}
+	if old.SpecDraftModel != new.SpecDraftModel {
+		diffs = append(diffs, fmt.Sprintf("spec_draft_model %q -> %q", old.SpecDraftModel, new.SpecDraftModel))
+	}
+	if old.FitTarget != new.FitTarget {
+		diffs = append(diffs, fmt.Sprintf("fit_target %q -> %q", old.FitTarget, new.FitTarget))
+	}
 	if old.NumCPUMoE != new.NumCPUMoE {
 		diffs = append(diffs, fmt.Sprintf("num_cpu_moe %d -> %d", old.NumCPUMoE, new.NumCPUMoE))
 	}

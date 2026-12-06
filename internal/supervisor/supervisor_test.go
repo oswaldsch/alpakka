@@ -777,3 +777,31 @@ func TestForcedUnloadDoesNotWaitForTheResponse(t *testing.T) {
 		t.Error("still resident after a forced Unload")
 	}
 }
+
+func TestArgsFitTargetAndDraftModel(t *testing.T) {
+	rt := config.Profile{
+		SpecType:       strptr("draft-mtp"),
+		SpecDraftModel: strptr("/m/head.gguf"),
+		FitTarget:      strptr("256, 512"),
+	}.Runtime("m", "/blob", "", false)
+	got := strings.Join(Args(rt, 1), " ")
+	for _, want := range []string{"--fit on --fit-target 256,512", "--spec-draft-model /m/head.gguf"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("args missing %s: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "--fit off") || strings.Contains(got, "-ngl") {
+		t.Errorf("fit off or -ngl passed with fit_target: %s", got)
+	}
+
+	unset := config.Profile{SpecType: strptr("draft-mtp")}.Runtime("m", "/blob", "", false)
+	if got := strings.Join(Args(unset, 1), " "); !strings.Contains(got, "--fit off") ||
+		strings.Contains(got, "--spec-draft-model") {
+		t.Errorf("unset profile: %s", got)
+	}
+
+	why := describeChange(unset, rt)
+	if !strings.Contains(why, "fit_target") || !strings.Contains(why, "spec_draft_model") {
+		t.Errorf("reload reason does not name both settings: %s", why)
+	}
+}
