@@ -255,7 +255,9 @@ func TestSetReasoningEffort(t *testing.T) {
 		want   any
 	}{
 		{"none", "enable_thinking", false},
+		{"off", "enable_thinking", false},
 		{"low", "reasoning_effort", "low"},
+		{"high", "reasoning_effort", "high"},
 		{"xhigh", "reasoning_effort", "xhigh"},
 	} {
 		kwargs := map[string]any{}

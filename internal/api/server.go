@@ -297,6 +297,9 @@ func (s *Server) resolve(ctx context.Context, name string, opts map[string]any, 
 	if err != nil {
 		return nil, profile, 0, errBadRequest{err}
 	}
+	if err := config.ValidateReasoningEffort(profile.ReasoningEffort, m.Architecture()); err != nil {
+		return nil, profile, 0, errBadRequest{err}
+	}
 
 	rt := profile.Runtime(m.Name, m.ModelPath, m.ProjectorPath, forEmbedding || m.IsEmbedding())
 	if rt.Embedding && rt.Pooling == "" && !m.DeclaresPooling() {

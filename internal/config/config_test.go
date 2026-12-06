@@ -79,6 +79,44 @@ func TestRejectsBadReasoningEffort(t *testing.T) {
 	if _, err := Load(write(t, "[defaults]\nreasoning_effort = \"high\"\n")); err == nil {
 		t.Fatal("expected reasoning_effort = high to be rejected")
 	}
+	if _, err := Load(write(t, "[defaults]\nreasoning_effort = \"off\"\n")); err == nil {
+		t.Fatal("expected reasoning_effort = off to be rejected as a default")
+	}
+}
+
+func TestReasoningEffortIsPerFamily(t *testing.T) {
+	for _, c := range []struct {
+		arch   string
+		effort string
+		ok     bool
+	}{
+		{"qwen4exp", "off", true},
+		{"qwen4exp", "none", true},
+		{"qwen4exp", "low", true},
+		{"qwen4exp", "high", true},
+		{"qwen4exp", "xhigh", true},
+		{"qwen4exp", "medium", false},
+		{"qwen35", "high", false},
+		{"qwen35", "medium", true},
+		{"qwen35", "low", true},
+		{"qwen35", "xhigh", true},
+		{"qwen35", "none", true},
+		{"qwen35", "off", true},
+		{"", "high", false},
+		{"", "medium", true},
+		{"", "off", false},
+		{"qwen3", "high", false},
+		{"qwen3", "medium", true},
+	} {
+		effort := c.effort
+		err := ValidateReasoningEffort(&effort, c.arch)
+		if (err == nil) != c.ok {
+			t.Errorf("arch %q effort %q: err = %v, want accepted = %v", c.arch, c.effort, err, c.ok)
+		}
+	}
+	if err := ValidateReasoningEffort(nil, "qwen4exp"); err != nil {
+		t.Errorf("an unset effort must pass: %v", err)
+	}
 }
 
 func TestRejectsBadKeepAlive(t *testing.T) {
@@ -496,5 +534,14 @@ func TestSpecDraftModelIsNotARequestOption(t *testing.T) {
 	p, err := Apply(Profile{}, map[string]any{"spec_draft_model": "/etc/passwd"})
 	if err != nil || p.SpecDraftModel != nil {
 		t.Errorf("request set spec_draft_model: %v %v", p.SpecDraftModel, err)
+	}
+}
+
+func TestModelProfileEffortTypoFailsAtLoad(t *testing.T) {
+	if _, err := Load(write(t, "[models.\"m:x\"]\nreasoning_effort = \"hihg\"\n")); err == nil {
+		t.Fatal("expected a reasoning_effort no family accepts to be rejected at load")
+	}
+	if _, err := Load(write(t, "[models.\"m:x\"]\nreasoning_effort = \"high\"\n")); err != nil {
+		t.Fatalf("high is a Qwen4 effort and must load: %v", err)
 	}
 }

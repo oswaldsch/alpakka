@@ -299,12 +299,49 @@ var reFitTarget = regexp.MustCompile(`^[0-9]+(,[0-9]+)*$`)
 
 var reTensorSplit = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?)*$`)
 
-// Qwen templates reject anything else and silently promote "high" to "xhigh".
 // "none" is what turns thinking off, since even "low" yields pages of reasoning and no answer.
 var ValidEfforts = []string{"none", "low", "medium", "xhigh"}
 
+var effortsByArch = map[string][]string{
+	"qwen4exp": {"off", "none", "low", "high", "xhigh"},
+	"qwen35":   {"none", "off", "low", "medium", "xhigh"},
+}
+
+func ValidEffortsForArch(arch string) []string {
+	if e, ok := effortsByArch[arch]; ok {
+		return e
+	}
+	return ValidEfforts
+}
+
+func ValidateReasoningEffort(effort *string, arch string) error {
+	if effort == nil {
+		return nil
+	}
+	allowed := ValidEffortsForArch(arch)
+	if !valid(*effort, allowed) {
+		return fmt.Errorf("reasoning_effort %q: must be one of %v", *effort, allowed)
+	}
+	return nil
+}
+
+func anyFamilyAccepts(effort string) bool {
+	if valid(effort, ValidEfforts) {
+		return true
+	}
+	for _, e := range effortsByArch {
+		if valid(effort, e) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c Config) Validate() error {
 	if err := c.Defaults.Validate(); err != nil {
+		return fmt.Errorf("defaults: %w", err)
+	}
+	if err := ValidateReasoningEffort(c.Defaults.ReasoningEffort, ""); err != nil {
 		return fmt.Errorf("defaults: %w", err)
 	}
 	for name, p := range c.Models {
@@ -324,12 +361,10 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// The model's family, and so its exact effort set, is only known when a request resolves it.
 func (p Profile) Validate() error {
-	if p.ReasoningEffort != nil {
-		if !valid(*p.ReasoningEffort, ValidEfforts) {
-			return fmt.Errorf("reasoning_effort %q: must be one of %v",
-				*p.ReasoningEffort, ValidEfforts)
-		}
+	if p.ReasoningEffort != nil && !anyFamilyAccepts(*p.ReasoningEffort) {
+		return fmt.Errorf("reasoning_effort %q: no model family accepts it", *p.ReasoningEffort)
 	}
 	if p.Pooling != nil && !valid(*p.Pooling, ValidPoolings) {
 		return fmt.Errorf("pooling %q: must be one of %v", *p.Pooling, ValidPoolings)

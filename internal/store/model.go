@@ -36,6 +36,14 @@ func (m *Model) GGUF() (*gguf.File, error) {
 	return m.cache.open(m.ModelPath)
 }
 
+func (m *Model) Architecture() string {
+	f, err := m.GGUF()
+	if err != nil {
+		return ""
+	}
+	return f.Architecture()
+}
+
 func (m *Model) Details() api.ModelDetails {
 	d := api.ModelDetails{Format: "gguf", QuantizationLevel: "unknown"}
 	f, err := m.GGUF()

@@ -254,8 +254,9 @@ func dataURL(img api.ImageData) string {
 
 // reasoning_effort=none leaves thinking on and Qwen3.5-9B then spends its whole token
 // budget without answering, so enable_thinking=false is what actually turns it off.
+// Qwen4's template raises on reasoning_effort=off while enable_thinking is true.
 func SetReasoningEffort(kwargs map[string]any, effort string) {
-	if effort == "none" {
+	if effort == "none" || effort == "off" {
 		kwargs["enable_thinking"] = false
 		return
 	}
