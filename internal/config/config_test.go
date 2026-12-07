@@ -1,9 +1,12 @@
 package config
 
 import (
+	"bytes"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -470,5 +473,22 @@ func TestExtraArgsComeOnlyFromConfig(t *testing.T) {
 	}
 	if _, err := Load(write(t, "[defaults]\nextra_args = [\"a\\nb\"]\n")); err == nil {
 		t.Error("expected an extra arg with a newline to be rejected")
+	}
+}
+
+func TestLoadWarnsOnUnknownKeys(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+
+	cfg, err := Load(write(t, "[models.foo]\nctx_sise = 4096\n"))
+	if err != nil {
+		t.Fatalf("unknown keys should not fail the load: %v", err)
+	}
+	if _, ok := cfg.Models["foo"]; !ok {
+		t.Error("load should still succeed with the known parts")
+	}
+	if !strings.Contains(buf.String(), "unknown key models.foo.ctx_sise in ") {
+		t.Errorf("log = %q", buf.String())
 	}
 }

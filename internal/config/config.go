@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -167,8 +168,12 @@ func Load(path string) (Config, error) {
 	}
 
 	var file Config
-	if _, err := toml.Decode(string(b), &file); err != nil {
+	md, err := toml.Decode(string(b), &file)
+	if err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
+	}
+	for _, key := range md.Undecoded() {
+		log.Printf("config: unknown key %s in %s", key, path)
 	}
 
 	if file.Server.Listen != "" {
