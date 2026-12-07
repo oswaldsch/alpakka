@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="docs/logo.svg" alt="alpakka" width="160">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="alpakka" width="400">
+  </picture>
 </p>
-
-<h1 align="center">alpakka</h1>
 
 <p align="center">Ollama-compatible model server built on llama.cpp</p>
 
