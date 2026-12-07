@@ -20,7 +20,6 @@ func fixture(t *testing.T, name string) *os.File {
 	return f
 }
 
-// load_duration is omitempty and never zero in practice, so zero here would drop a field ollama always sends.
 const testLoad = 137 * time.Millisecond
 
 func collectChat(t *testing.T, name string) []ChatResponse {
@@ -54,7 +53,6 @@ func jsonKeys(t *testing.T, v any) []string {
 	return keys
 }
 
-// The NDJSON captured from the real ollama server.
 func ollamaGolden(t *testing.T) (first, last map[string]json.RawMessage) {
 	t.Helper()
 	b, err := os.ReadFile("testdata/chat_stream.ndjson")
@@ -133,7 +131,6 @@ func TestChatStreamShape(t *testing.T) {
 	}
 }
 
-// llama.cpp sends reasoning_content, which has to surface as ollama's thinking field.
 func TestThinkingIsTranslated(t *testing.T) {
 	got := collectChat(t, "llama_stream_thinking.sse")
 	var sawThinking bool
@@ -213,7 +210,6 @@ data: [DONE]
 		t.Fatalf("got %d chunks, want at least 2", len(got))
 	}
 
-	// Ollama's framing: tool calls ride on their own chunk and the final one carries only done, done_reason and the metrics.
 	last := got[len(got)-1]
 	if !last.Done || last.DoneReason != "stop" {
 		t.Errorf("final chunk: done=%v done_reason=%q", last.Done, last.DoneReason)
@@ -238,7 +234,6 @@ data: [DONE]
 		t.Errorf("arguments[city] = %v, want Berlin", got)
 	}
 
-	// The non-streaming form has to find them on that chunk, not the last one.
 	resp, err := CollectChat(strings.NewReader(sse), "m", 0, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -277,7 +272,6 @@ func TestReadSSEReportsAStreamCutOffMidResponse(t *testing.T) {
 		t.Errorf("err = %v, want ErrTruncated", err)
 	}
 
-	// llama.cpp does not always send [DONE] after its finish_reason, and that is a complete answer.
 	finished := cut + "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n"
 	if err := ReadSSE(strings.NewReader(finished), func(*Chunk) error { return nil }); err != nil {
 		t.Errorf("finished stream: %v", err)

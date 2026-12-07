@@ -15,14 +15,11 @@ import (
 
 const sseData = "data: "
 
-// The terminating "[DONE]" event ends the stream without invoking fn.
-// ErrTruncated is a stream that ended without saying it was done, as when llama-server is
-// killed mid-response. Without it, a cut-off answer reads as a complete one.
 var ErrTruncated = errors.New("llama-server's stream ended before the response was finished")
 
 func ReadSSE(r io.Reader, fn func(*Chunk) error) error {
 	sc := bufio.NewScanner(r)
-	// A tool call with large arguments can push a single event past the default scanner limit.
+	// bufio's default 64 KiB token limit is too small for a large tool call event
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 
 	finished := false
@@ -129,7 +126,6 @@ func (a *Accumulator) observeTools(c *Chunk) {
 		if tc.Function.Name != "" {
 			b.name = tc.Function.Name
 		}
-		// Arguments arrive as JSON fragments that only parse once concatenated.
 		b.args.WriteString(tc.Function.Arguments)
 	}
 }
@@ -150,7 +146,6 @@ func (a *Accumulator) ToolCalls() []api.ToolCall {
 			raw = "{}"
 		}
 		if err := json.Unmarshal([]byte(raw), &call.Function.Arguments); err != nil {
-			// A tool call whose arguments do not parse is unusable, and inventing a value would be worse than dropping it.
 			continue
 		}
 		out = append(out, call)
@@ -167,7 +162,6 @@ func Chat(r io.Reader, model string, load time.Duration, start time.Time, emit f
 		acc.Observe(c, load, time.Since(start))
 		content, thinking := c.Text()
 		if content == "" && thinking == "" {
-			// llama.cpp opens with a role-only delta and closes with a usage-only event, ollama emits neither.
 			return nil
 		}
 		return emit(ChatResponse{ChatResponse: api.ChatResponse{
@@ -181,8 +175,6 @@ func Chat(r io.Reader, model string, load time.Duration, start time.Time, emit f
 		return err
 	}
 
-	// Ollama delivers tool calls in their own chunk before the final one and leaves the final
-	// message empty, so a client reading tool_calls from non-final chunks would miss them otherwise.
 	if calls := acc.ToolCalls(); len(calls) > 0 {
 		err := emit(ChatResponse{ChatResponse: api.ChatResponse{
 			Model:     model,
@@ -195,7 +187,7 @@ func Chat(r io.Reader, model string, load time.Duration, start time.Time, emit f
 		}
 	}
 
-	// Ollama's total_duration spans the whole request, so a cold start must not report a total below its load_duration.
+	// ollama's total_duration spans the whole request, so it must not undercut load_duration
 	acc.Metrics.TotalDuration = load + time.Since(start)
 	acc.Metrics.LoadDuration = load
 	return emit(ChatResponse{ChatResponse: api.ChatResponse{
@@ -229,7 +221,6 @@ func Generate(r io.Reader, model string, load time.Duration, start time.Time, em
 		return err
 	}
 
-	// Ollama's total_duration spans the whole request, so a cold start must not report a total below its load_duration.
 	acc.Metrics.TotalDuration = load + time.Since(start)
 	acc.Metrics.LoadDuration = load
 	return emit(GenerateResponse{GenerateResponse: api.GenerateResponse{
@@ -251,7 +242,6 @@ func CollectChat(r io.Reader, model string, load time.Duration, start time.Time)
 		if !resp.Done {
 			content.WriteString(resp.Message.Content)
 			thinking.WriteString(resp.Message.Thinking)
-			// Tool calls arrive in their own non-final chunk, so the collected form picks them up there.
 			calls = append(calls, resp.Message.ToolCalls...)
 			return nil
 		}

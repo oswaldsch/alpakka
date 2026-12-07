@@ -93,7 +93,6 @@ func pull(args []string) error {
 	return client.Pull(ctx, plan, dest, withProjector, *force)
 }
 
-// An unattended pull leaves the projector out so it does not double its size.
 func wantProjector(mode string, plan *hub.Plan, logger *log.Logger) (bool, error) {
 	switch strings.ToLower(mode) {
 	case "yes", "true":
@@ -120,12 +119,11 @@ func wantProjector(mode string, plan *hub.Plan, logger *log.Logger) (bool, error
 	return answer == "y" || answer == "yes", nil
 }
 
-// /dev/null is a character device, so a script would print an unseen prompt and read EOF.
+// /dev/null is a character device too, so a plain char-device check would call it a terminal
 func onTerminal() bool {
 	return isTerminal(os.Stdin)
 }
 
-// stderrOnTerminal decides the terminal effects: they must not leak into a log file.
 func stderrOnTerminal() bool {
 	return isTerminal(os.Stderr)
 }

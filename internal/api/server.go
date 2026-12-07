@@ -1,4 +1,3 @@
-// Package api serves ollama's HTTP surface, backed by a supervised llama-server.
 package api
 
 import (
@@ -20,7 +19,6 @@ import (
 	"github.com/oswaldsch/alpakka/internal/supervisor"
 )
 
-// Clients gate features on it, so it claims compatibility with the ollama release the types come from.
 const Version = "0.32.0"
 
 type Server struct {
@@ -29,16 +27,12 @@ type Server struct {
 	Super  *supervisor.Supervisor
 	Logger *log.Logger
 
-	// One card, one model: without this two simultaneous loads of different models would
-	// tear down each other's server.
 	loadMu sync.Mutex
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
-	// Registered without a method so it also serves as the catch-all, since a method-scoped "/"
-	// would conflict with the routes below.
 	mux.HandleFunc("/", s.handleRoot)
 	mux.HandleFunc("GET /api/version", s.handleVersion)
 	mux.HandleFunc("GET /api/tags", s.handleTags)
@@ -56,12 +50,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/messages/count_tokens", s.handleOpenAI)
 	mux.HandleFunc("GET /v1/models", s.handleOpenAIModels)
 
-	// alpakka's own surface, outside both wire protocols so no ollama or OpenAI client reaches it by accident.
 	mux.HandleFunc("POST /alpakka/bench", s.handleBench)
 	mux.HandleFunc("POST /alpakka/unload", s.handleUnload)
 	mux.HandleFunc("GET /alpakka/logs", s.handleLogs)
 
-	// Writing to the model store is out of scope, so say so rather than half-implement it.
 	for _, p := range []string{"/api/pull", "/api/create", "/api/push", "/api/copy", "/api/delete"} {
 		mux.HandleFunc(p, s.handleUnsupported)
 	}
@@ -71,12 +63,9 @@ func (s *Server) Handler() http.Handler {
 
 var localHosts = []string{"localhost", "127.0.0.1", "0.0.0.0", "::1"}
 
-// Desktop and extension clients present these non-http(s) origins, so there is no host to match on.
 var appSchemes = []string{"app", "file", "tauri", "vscode-webview",
 	"vscode-file", "moz-extension", "chrome-extension", "safari-web-extension"}
 
-// With no configured list this mirrors ollama's default of any loopback port plus desktop
-// schemes. A configured list replaces that, and "*" allows everything.
 func (s *Server) originAllowed(origin string) bool {
 	if origin == "" {
 		return false
@@ -108,12 +97,10 @@ func (s *Server) originAllowed(origin string) bool {
 	return false
 }
 
-// The mux answers an OPTIONS preflight with 405, so without this browser clients see an
-// opaque CORS failure with nothing in the server log.
 func (s *Server) withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		// Set unconditionally since the response varies by origin whether or not this one was allowed.
+		// vary must be set even for disallowed origins, or a cache can serve one origin's answer to another
 		h.Add("Vary", "Origin")
 
 		if origin := r.Header.Get("Origin"); s.originAllowed(origin) {
@@ -126,6 +113,7 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 			h.Set("Access-Control-Max-Age", "86400")
 		}
 
+		// the mux answers an OPTIONS preflight with 405, so OPTIONS must be answered here
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -160,7 +148,6 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	// Clients probe for this exact string to decide whether ollama is up.
 	fmt.Fprint(w, "Ollama is running")
 }
 
@@ -217,31 +204,24 @@ func (s *Server) handleShow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// Ollama's entry, plus what alpakka knows about the process under a key of its own, so
-// nothing ollama adds later can collide with it. Ollama clients ignore the extra key.
 type psModel struct {
 	api.ProcessModelResponse
 	Alpakka psDetail `json:"alpakka"`
 }
 
 type psDetail struct {
-	// What llama-server is actually running, and where it landed.
 	Runtime   config.Runtime `json:"runtime"`
 	Fit       benchFit       `json:"fit"`
 	StartedAt time.Time      `json:"started_at"`
 	UptimeMS  float64        `json:"uptime_ms"`
-	// A response is streaming, so a reload or an unload would wait for it.
-	Busy bool `json:"busy"`
-	// What the model is doing while busy, plus how fast each phase is running.
-	Status psStatus `json:"status"`
+	Busy      bool           `json:"busy"`
+	Status    psStatus       `json:"status"`
 }
 
 type psResponse struct {
 	Models []psModel `json:"models"`
 }
 
-// psStatus is what `alpakka ps` shows for the model's current activity: the phase
-// (idle, prefilling, or generating) and the tokens-per-second of each phase.
 type psStatus struct {
 	Phase     string  `json:"phase"`
 	PromptTPS float64 `json:"prompt_tok_sec"`
@@ -263,8 +243,7 @@ func (s *Server) handlePS(w http.ResponseWriter, r *http.Request) {
 			entry.Digest = m.Digest
 			entry.Size = m.Size
 			entry.Details = m.Details()
-			// One model fully on the GPU is the fit check's invariant, so resident size is the weights plus
-			// the KV cache llama.cpp reported. Weights alone understate VRAM by GBs at 32k and q8_0.
+			// weights alone understate VRAM by GBs at 32k with q8_0 KV, so add the reported KV buffer
 			entry.SizeVRAM = m.Size + int64(inst.Fit().KVBufferMiB*1024*1024)
 		}
 		resp.Models = append(resp.Models, psModel{
@@ -282,8 +261,6 @@ func (s *Server) handlePS(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// The returned instance carries a reference, so every caller must defer Release. forEmbedding is
-// set by the endpoint since ollama embeds with any model, and a chat model asked to embed reloads into an embedding process.
 func (s *Server) resolve(ctx context.Context, name string, opts map[string]any, keepAlive *api.Duration,
 	forEmbedding, reuseResident bool) (*supervisor.Instance, config.Profile, time.Duration, error) {
 
@@ -301,15 +278,14 @@ func (s *Server) resolve(ctx context.Context, name string, opts map[string]any, 
 		return nil, profile, 0, errBadRequest{err}
 	}
 
+	// ollama embeds with any model, so a chat model asked to embed reloads as an embedding process
 	rt := profile.Runtime(m.Name, m.ModelPath, m.ProjectorPath, forEmbedding || m.IsEmbedding())
 	if rt.Embedding && rt.Pooling == "" && !m.DeclaresPooling() {
-		// A causal model has no pooling type and llama.cpp's OpenAI endpoint rejects "none", so pick the
-		// reduction decoder models are trained for rather than fail.
+		// llama.cpp's OpenAI endpoint rejects pooling "none", which causal models default to, so use last
 		rt.Pooling = "last"
 	}
 	if rt.Embedding {
-		// An embedding model has no context to extend, so asking for more than it was trained on is a load
-		// that --fit off refuses. The chat-oriented global num_ctx default would fail every embedding load.
+		// llama.cpp refuses an embedding load with num_ctx above its trained context under --fit off
 		if trained := m.TrainedContext(); trained > 0 && rt.NumCtx > trained {
 			s.logf("%s: num_ctx %d exceeds the model's trained %d, using %d",
 				m.Name, rt.NumCtx, trained, trained)
@@ -317,7 +293,6 @@ func (s *Server) resolve(ctx context.Context, name string, opts map[string]any, 
 		}
 	}
 
-	// Tokenizing needs only the right vocab, so a runtime-setting mismatch is no reason to reload.
 	if reuseResident {
 		if inst := s.Super.AcquireIfModel(ctx, rt.Model, rt.Embedding); inst != nil {
 			return inst, profile, 0, nil
@@ -367,7 +342,6 @@ func writeResolveError(w http.ResponseWriter, name string, err error) {
 }
 
 func writeModelNotFound(w http.ResponseWriter, name string) {
-	// Ollama's exact wording and status, since clients match on both.
 	writeError(w, http.StatusNotFound, fmt.Sprintf("model '%s' not found", name))
 }
 
@@ -389,8 +363,6 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// statusOf maps the instance's phase to the string `alpakka ps` prints, so both
-// the CLI and the API agree on the wording.
 func statusOf(st supervisor.Status) psStatus {
 	ps := psStatus{Phase: st.Phase.String()}
 	ps.PromptTPS = st.PromptTPS
@@ -398,9 +370,6 @@ func statusOf(st supervisor.Status) psStatus {
 	return ps
 }
 
-// metricsTPS turns llama.cpp's eval timings into a rate for each phase: how fast
-// the prompt was evaluated and how fast tokens are being decoded. Each uses its own
-// count and duration, since they are independent phases.
 func metricsTPS(m api.Metrics) (prompt, decode float64) {
 	prompt = rate(m.PromptEvalCount, m.PromptEvalDuration)
 	decode = rate(m.EvalCount, m.EvalDuration)

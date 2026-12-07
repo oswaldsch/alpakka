@@ -1,4 +1,3 @@
-// Package gguftest writes GGUF headers for tests.
 package gguftest
 
 import (
@@ -10,7 +9,6 @@ import (
 	"testing"
 )
 
-// Only the header is written, since the reader never touches the weights.
 func Write(t testing.TB, path string, kv map[string]any) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -25,7 +23,7 @@ func Bytes(kv map[string]any) []byte {
 	var b bytes.Buffer
 	b.Write([]byte("GGUF"))
 	put32(&b, 3)
-	put64(&b, 0) // tensor count
+	put64(&b, 0)
 	put64(&b, uint64(len(kv)))
 
 	keys := make([]string, 0, len(kv))

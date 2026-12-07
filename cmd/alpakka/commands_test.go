@@ -225,13 +225,11 @@ func TestFollowLogsStreamsTheHeaderThenEachLine(t *testing.T) {
 		flusher, _ := w.(http.Flusher)
 		w.Header().Set("Content-Type", "application/json")
 
-		// The initial value carries the header and the current tail.
 		_ = json.NewEncoder(w).Encode(logsResponse{
 			Model: "qwen3:0.6b", Running: true, Lines: []string{"booted", "ready"},
 		})
 		flusher.Flush()
 
-		// Each new line a separate value.
 		for _, line := range []string{"layer offloaded", "processing"} {
 			_ = json.NewEncoder(w).Encode(logsResponse{Lines: []string{line}})
 			flusher.Flush()

@@ -1,4 +1,3 @@
-// Package gguf reads the metadata header of a GGUF file, never the tensor data.
 package gguf
 
 import (
@@ -11,7 +10,8 @@ import (
 	"strings"
 )
 
-const magic = 0x46554747 // "GGUF" little-endian
+// gguf files start with "GGUF" in little-endian byte order
+const magic = 0x46554747
 
 const (
 	typeUint8 uint32 = iota
@@ -29,8 +29,6 @@ const (
 	typeFloat64
 )
 
-// Token vocabularies run to hundreds of thousands of entries and nothing needs them,
-// so longer arrays are walked and discarded.
 const maxArrayLen = 1024
 
 type File struct {
@@ -54,8 +52,7 @@ func (t Tensor) Elements() uint64 {
 	return n
 }
 
-// Some toolchains omit general.parameter_count and ollama reports this as
-// details.parameter_size, so it is always computed.
+// some toolchains omit general.parameter_count, so it has to be computed
 func (f *File) ParameterCount() uint64 {
 	var n uint64
 	for _, t := range f.Tensors {
@@ -69,7 +66,6 @@ func (f *File) Architecture() string {
 	return s
 }
 
-// Lets callers ask for "context_length" without knowing it is stored as "qwen35.context_length".
 func (f *File) ArchKV(suffix string) (any, bool) {
 	v, ok := f.KV[f.Architecture()+"."+suffix]
 	return v, ok
@@ -171,7 +167,7 @@ func Read(r io.Reader) (*File, error) {
 			t.Shape[j] = d.u64()
 		}
 		t.Type = d.u32()
-		d.u64() // offset, unused
+		d.u64()
 		if d.err != nil {
 			return nil, fmt.Errorf("gguf: reading tensor %d (%q): %w", i, t.Name, d.err)
 		}
@@ -247,7 +243,6 @@ func (d *decoder) str() string {
 	return string(b)
 }
 
-// Returns nil for skipped values (over-long arrays), which the caller drops.
 func (d *decoder) value(t uint32) any {
 	switch t {
 	case typeUint8:
@@ -307,7 +302,6 @@ func (d *decoder) array() any {
 	return out
 }
 
-// Unknown values report as "unknown", matching ollama.
 func FileTypeName(ft uint64) string {
 	names := map[uint64]string{
 		0: "F32", 1: "F16", 2: "Q4_0", 3: "Q4_1", 7: "Q8_0", 8: "Q5_0", 9: "Q5_1",

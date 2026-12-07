@@ -12,8 +12,7 @@ func startInhibitor(model string) (*exec.Cmd, error) {
 		"--why=model "+model+" is offloaded to an RPC node",
 		"--mode=block",
 		"sleep", "infinity")
-	// Own process group so SIGTERM reaches the sleep. systemd-inhibit does not
-	// forward signals to it and the lock is released when the sleep exits.
+	// systemd-inhibit does not forward signals to sleep, so signal its whole process group
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return nil, err

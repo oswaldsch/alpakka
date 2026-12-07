@@ -22,9 +22,9 @@ func ggufFile(pad int) []byte {
 	var raw [8]byte
 	binary.LittleEndian.PutUint32(raw[:4], 3)
 	b.Write(raw[:4])
-	binary.LittleEndian.PutUint64(raw[:], 0) // tensor count
+	binary.LittleEndian.PutUint64(raw[:], 0)
 	b.Write(raw[:])
-	binary.LittleEndian.PutUint64(raw[:], 0) // metadata count
+	binary.LittleEndian.PutUint64(raw[:], 0)
 	b.Write(raw[:])
 	b.Write(bytes.Repeat([]byte{'x'}, pad))
 	return b.Bytes()
@@ -32,7 +32,7 @@ func ggufFile(pad int) []byte {
 
 type fakeHub struct {
 	files  map[string][]byte
-	ranges int // requests that carried a Range header
+	ranges int
 }
 
 func (h *fakeHub) start(t *testing.T) *Client {
@@ -298,8 +298,6 @@ func TestDownloadResumesFromAPartFile(t *testing.T) {
 	}
 }
 
-// A short read is what a dropped connection looks like and a non-GGUF is a signed-out
-// HTML error page. Neither may be left in the store.
 func TestDownloadRejectsTruncatedAndNonGGUF(t *testing.T) {
 	body := ggufFile(64)
 	h := &fakeHub{files: map[string][]byte{

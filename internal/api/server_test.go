@@ -17,7 +17,6 @@ import (
 	"github.com/oswaldsch/alpakka/internal/supervisor"
 )
 
-// Only endpoints that need no loaded model are exercised, the supervisor has its own tests.
 func testServer(t *testing.T) http.Handler {
 	t.Helper()
 	root := t.TempDir()
@@ -49,14 +48,12 @@ func do(t *testing.T, h http.Handler, method, path, body string) *httptest.Respo
 	return w
 }
 
-// Go's mux panics on conflicting route patterns, so building the handler at all is a check.
 func TestHandlerRoutesDoNotConflict(t *testing.T) {
 	if testServer(t) == nil {
 		t.Fatal("nil handler")
 	}
 }
 
-// Clients probe the root for this exact string to decide ollama is up.
 func TestRootIdentifiesAsOllama(t *testing.T) {
 	w := do(t, testServer(t), http.MethodGet, "/", "")
 	if got := w.Body.String(); got != "Ollama is running" {
@@ -101,13 +98,11 @@ func TestShowUnknownModelMatchesOllama(t *testing.T) {
 	}
 	var e map[string]string
 	_ = json.Unmarshal(w.Body.Bytes(), &e)
-	// Ollama's exact wording, since clients match on it.
 	if e["error"] != "model 'definitely-absent' not found" {
 		t.Errorf("error = %q", e["error"])
 	}
 }
 
-// Must be a well-formed empty list when nothing is loaded, not null.
 func TestPSEmptyWhenNothingLoaded(t *testing.T) {
 	w := do(t, testServer(t), http.MethodGet, "/api/ps", "")
 	if !strings.Contains(w.Body.String(), `"models":[]`) {
@@ -239,7 +234,6 @@ func TestCORSHeadersOnRealResponses(t *testing.T) {
 	}
 }
 
-// Ollama's fields stay where its clients read them, with alpakka's beside them under one key.
 func TestPSEntryKeepsOllamaFieldsFlat(t *testing.T) {
 	b, err := json.Marshal(psModel{
 		ProcessModelResponse: ollama.ProcessModelResponse{Name: "m:1", SizeVRAM: 42, ContextLength: 8192},

@@ -1,4 +1,3 @@
-// Command alpakka serves ollama's API backed by llama-server.
 package main
 
 import (
@@ -35,7 +34,6 @@ type command struct {
 	run     func([]string) error
 }
 
-// A function rather than a variable, since help lists the table it is in.
 func commands() []command {
 	return []command{
 		{[]string{"serve"}, "run the server (the default with no command)", serve},
@@ -53,7 +51,6 @@ func commands() []command {
 }
 
 func run(args []string) error {
-	// Bare flags still start the server, as existing unit files invoke it.
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return serve(args)
 	}
@@ -129,9 +126,8 @@ func serve(args []string) error {
 	go sup.RunEvictor(ctx, 10*time.Second)
 
 	httpServer := &http.Server{
-		Addr:    cfg.Server.Listen,
-		Handler: srv.Handler(),
-		// No read or write deadline, since generation can run for minutes.
+		Addr:              cfg.Server.Listen,
+		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 15 * time.Second,
 	}
 
@@ -155,12 +151,10 @@ func serve(args []string) error {
 	defer cancel()
 	_ = httpServer.Shutdown(shutdownCtx)
 
-	// The child holds the whole card, so leaving it running breaks the next start.
 	sup.Stop()
 	return nil
 }
 
-// A configured root that does not exist yet is skipped, not fatal.
 func openRoots(cfg config.Config, override string, logger *log.Logger) ([]string, error) {
 	roots := cfg.Store.Roots
 	if override != "" {

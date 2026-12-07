@@ -15,8 +15,6 @@ import (
 	"github.com/oswaldsch/alpakka/internal/translate"
 )
 
-// Options is ollama's options object, so every process-level setting is benchmarkable
-// in its configured vocabulary and a new setting needs nothing here.
 type benchRequest struct {
 	Model        string         `json:"model"`
 	Options      map[string]any `json:"options"`
@@ -28,22 +26,17 @@ type benchRequest struct {
 }
 
 type benchResponse struct {
-	Model   string         `json:"model"`
-	Options map[string]any `json:"options,omitempty"`
-	// What llama-server is actually running, which may differ from what was asked because
-	// a request only reloads settings the profile does not already carry.
-	Runtime config.Runtime `json:"runtime"`
-	Fit     benchFit       `json:"fit"`
-	// Reloaded says whether this request paid for the load itself, the cost a
-	// configuration that reloads on every request keeps paying.
-	LoadMS    float64    `json:"load_ms"`
-	Reloaded  bool       `json:"reloaded"`
-	Runs      []benchRun `json:"runs"`
-	Aggregate *benchRun  `json:"aggregate,omitempty"`
-	Sample    string     `json:"sample"`
+	Model     string         `json:"model"`
+	Options   map[string]any `json:"options,omitempty"`
+	Runtime   config.Runtime `json:"runtime"`
+	Fit       benchFit       `json:"fit"`
+	LoadMS    float64        `json:"load_ms"`
+	Reloaded  bool           `json:"reloaded"`
+	Runs      []benchRun     `json:"runs"`
+	Aggregate *benchRun      `json:"aggregate,omitempty"`
+	Sample    string         `json:"sample"`
 }
 
-// The rates come from llama.cpp's timings, not wall clock, which would fold in the round trip and SSE parse.
 type benchRun struct {
 	PromptTokens    int     `json:"prompt_tokens"`
 	PromptMS        float64 `json:"prompt_ms"`
@@ -112,7 +105,6 @@ func (s *Server) handleBench(w http.ResponseWriter, r *http.Request) {
 	}
 	defer inst.Release()
 
-	// A benchmark needs a token budget it chose, so unset or unlimited num_predict becomes a concrete one.
 	if profile.NumPredict == nil || *profile.NumPredict <= 0 {
 		profile.NumPredict = ptr(benchDefaultPredict)
 	}
@@ -130,8 +122,7 @@ func (s *Server) handleBench(w http.ResponseWriter, r *http.Request) {
 	for i := 0; i < runs; i++ {
 		prompt := req.Prompt
 		if prompt == "" {
-			// A fresh prompt of random words per run, since predictable filler lets a draft model verify
-			// several tokens a pass and report a decode rate no real workload reaches.
+			// predictable filler lets a draft model verify several tokens a pass, inflating the decode rate
 			prompt = fillerPrompt(req.PromptTokens, int64(i))
 		}
 		run, sample, err := s.benchOnce(r, inst, profile, prompt, req.IgnoreEOS == nil || *req.IgnoreEOS)
@@ -202,7 +193,6 @@ func (s *Server) benchOnce(r *http.Request, inst *supervisor.Instance, profile c
 		DraftAccepted: chat.DraftNAccepted,
 	}
 	run.DraftAcceptance = acceptance(run.DraftAccepted, run.DraftTokens)
-	// A reasoning model under ignore_eos never closes its think block, so the content is empty.
 	sample := chat.Message.Content
 	if sample == "" {
 		sample = chat.Message.Thinking
@@ -210,7 +200,6 @@ func (s *Server) benchOnce(r *http.Request, inst *supervisor.Instance, profile c
 	return run, truncate(sample, benchSampleChars), nil
 }
 
-// Pools the runs rather than averaging rates, so a short run does not weigh as much as a long one.
 func aggregate(runs []benchRun) benchRun {
 	var total benchRun
 	for _, r := range runs {
@@ -235,8 +224,6 @@ func acceptance(accepted, drafted int) float64 {
 	return float64(accepted) / float64(drafted)
 }
 
-// Short common English words, one BPE token each in the vocabularies this drives, so a word
-// count approximates a token count. Reported prompt token counts are llama.cpp's own.
 var benchWords = strings.Fields(`the of and to in a is that it for on with as at by from
 	but not are was were be have has had do does did will would can could should may
 	one two three four five six seven eight nine ten first last next time year day

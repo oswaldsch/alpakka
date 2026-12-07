@@ -97,7 +97,6 @@ func printModelInfo(w io.Writer, info map[string]any) {
 	tw := tabwriter.NewWriter(w, 0, 0, 3, ' ', 0)
 	for _, k := range keys {
 		v := []rune(fmt.Sprint(info[k]))
-		// Vocabularies are tens of thousands of entries long.
 		if len(v) > 120 {
 			v = append(v[:117], []rune("...")...)
 		}

@@ -81,7 +81,6 @@ func runModel(args []string) error {
 		fancy:     !*plain && stderrOnTerminal(),
 	}
 	if mode == "stream" {
-		// Kept off stdout, so a piped answer is only the answer.
 		c.thinking = os.Stderr
 	}
 	if *keepAlive != "" {
@@ -114,8 +113,6 @@ func runModel(args []string) error {
 	return c.repl(os.Stdin)
 }
 
-// -thinking wins over -hide-thinking. With neither, a terminal collapses, since
-// the link can be clicked there, and a pipe or file gets the full stream.
 func resolveThinking(flag string, hide, tty bool) (string, error) {
 	mode := flag
 	if mode == "" {
@@ -136,7 +133,6 @@ func resolveThinking(flag string, hide, tty bool) (string, error) {
 	}
 }
 
-// Piped input follows the instruction, so `git diff | alpakka run m "review this"` reads naturally.
 func joinPrompt(arg, stdin string) string {
 	stdin = strings.TrimSpace(stdin)
 	switch {
@@ -157,19 +153,18 @@ type chatSession struct {
 	history   []api.Message
 
 	out      io.Writer
-	thinking io.Writer // where stream mode writes the live reasoning
+	thinking io.Writer
 	meta     io.Writer
 	verbose  bool
 
-	thinkMode   string // "collapsed", "stream" or "hide"
-	fancy       bool   // stderr is a terminal and -plain is not set
+	thinkMode   string
+	fancy       bool
 	lastThought string
-	thoughtDir  string // where collapsed mode saves the full reasoning; os.TempDir() when empty
+	thoughtDir  string
 }
 
 func (c *chatSession) repl(in io.Reader) error {
 	scanner := bufio.NewScanner(in)
-	// A pasted file is one line as far as this is concerned.
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	for {
 		fmt.Fprint(c.meta, ">>> ")
@@ -204,7 +199,6 @@ func (c *chatSession) repl(in io.Reader) error {
 			continue
 		}
 
-		// Ctrl-C ends the answer rather than the session.
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		err := c.turn(ctx, line)
 		stop()
@@ -238,7 +232,6 @@ func (c *chatSession) dim(s string) string {
 	return "\x1b[2m" + s + "\x1b[0m"
 }
 
-// A turn that fails leaves the history as it was, so the question can be asked again.
 func (c *chatSession) turn(ctx context.Context, prompt string) error {
 	messages := append(c.history[:len(c.history):len(c.history)], api.Message{Role: "user", Content: prompt})
 	stream := true
@@ -264,7 +257,7 @@ func (c *chatSession) turn(ctx context.Context, prompt string) error {
 			sawThinking = true
 			thought.WriteString(r.Message.Thinking)
 			if c.thinkMode == "stream" && c.thinking != nil {
-				sp.settle() // the live text takes over the spinner's line
+				sp.settle()
 				if !thoughtOpen {
 					fmt.Fprintln(c.thinking, c.dim("· reasoning"))
 					thoughtOpen = true
@@ -294,7 +287,6 @@ func (c *chatSession) turn(ctx context.Context, prompt string) error {
 	})
 	sp.settle()
 	if c.thinkMode == "collapsed" && sawThinking && !thoughtShown {
-		// The model reasoned and answered nothing.
 		c.printThoughtSummary(thought.String(), time.Since(turnStart))
 	}
 	if err != nil {
@@ -302,8 +294,6 @@ func (c *chatSession) turn(ctx context.Context, prompt string) error {
 	}
 	fmt.Fprintln(c.out)
 	if !final.Done {
-		// The server ends the stream without a final chunk when llama-server went away mid-answer,
-		// as after stop --force, so what was printed is not the whole answer.
 		return fmt.Errorf("the response was cut off before it finished")
 	}
 	if c.verbose {
@@ -314,7 +304,7 @@ func (c *chatSession) turn(ctx context.Context, prompt string) error {
 	return nil
 }
 
-// Not api.Client.Chat, which decodes into ollama's type and drops the draft counts.
+// ollama's api.Client decodes into its own type and drops the draft counts
 func (c *chatSession) chat(ctx context.Context, req *api.ChatRequest, fn func(translate.ChatResponse) error) error {
 	body, err := json.Marshal(req)
 	if err != nil {
@@ -354,9 +344,6 @@ func (c *chatSession) chat(ctx context.Context, req *api.ChatRequest, fn func(tr
 	}
 }
 
-// The collapsed reasoning is one line: how long the wait took and, where a
-// terminal can show it, a link to the full text in a file, since a data: URI
-// would exceed what a terminal keeps for an OSC 8 link.
 func (c *chatSession) printThoughtSummary(thought string, d time.Duration) {
 	line := fmt.Sprintf("· thinking · %s · %d words", d.Round(time.Second), len(strings.Fields(thought)))
 	if c.fancy {
@@ -384,8 +371,6 @@ func (c *chatSession) thoughtFile(thought string) (string, error) {
 	return f.Name(), f.Close()
 }
 
-// A guess the stream refines: alpakka blocks the request until the model is
-// loaded, so /api/ps tells whether the wait is a load.
 func (c *chatSession) spinnerLabel() string {
 	client := http.Client{Timeout: 500 * time.Millisecond}
 	resp, err := client.Get("http://" + c.host + "/api/ps")
@@ -400,7 +385,6 @@ func (c *chatSession) spinnerLabel() string {
 	return "thinking…"
 }
 
-// The same name match as generating, without the busy filter.
 func isLoaded(resp psResponse, model string) bool {
 	for _, m := range resp.Models {
 		if m.Name == model || strings.HasPrefix(m.Name, model+":") {
@@ -410,7 +394,6 @@ func isLoaded(resp psResponse, model string) bool {
 	return false
 }
 
-// Terminals without OSC 8 drop the sequences and show the plain text.
 func osc8(uri, text string) string {
 	return "\x1b]8;;" + uri + "\x1b\\" + text + "\x1b]8;;\x1b\\"
 }
@@ -421,7 +404,6 @@ func fileURI(path string) string {
 
 var spinFrames = [10]string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-// One per turn. settle is idempotent, so turn's success and error paths can both call it.
 type spinner struct {
 	w        io.Writer
 	interval time.Duration
@@ -472,7 +454,6 @@ func (s *spinner) draw(i int, elapsed time.Duration) {
 	s.drew = true
 }
 
-// No newline: the summary or the answer reuses the cleared line.
 func (s *spinner) settle() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -509,8 +490,6 @@ func perSecond(n int, d time.Duration) string {
 	return fmt.Sprintf("%.2f tokens/s", float64(n)/d.Seconds())
 }
 
-// Values are read as JSON where they parse, so numbers, booleans and lists arrive typed,
-// and as plain strings otherwise, so -o reasoning_effort=low needs no quoting.
 type optionFlags map[string]any
 
 func (o optionFlags) String() string {

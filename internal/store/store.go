@@ -15,8 +15,6 @@ import (
 	"github.com/oswaldsch/alpakka/internal/gguf"
 )
 
-// An ambiguous name is an answer, not a miss, so it must not send the lookup on
-// to the next root.
 var ErrNotFound = errors.New("model not found")
 
 func DefaultRoots() []string {
@@ -27,9 +25,6 @@ func DefaultRoots() []string {
 	return []string{filepath.Join(home, "models")}
 }
 
-// Each root is laid out as <root>/<name>/<tag>.gguf and a name may nest. A sibling
-// <tag>.mmproj.gguf is the vision projector, and llama.cpp splits keep their
-// <tag>-00001-of-0000N.gguf naming.
 type Store struct {
 	roots []string
 	cache *ggufCache
@@ -60,7 +55,6 @@ func (s *Store) List() ([]Model, error) {
 	for _, root := range s.roots {
 		models, err := s.listRoot(root)
 		if err != nil {
-			// One unreadable root should not blank out /api/tags for the rest.
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -94,8 +88,6 @@ func (s *Store) listRoot(root string) ([]Model, error) {
 		for _, tag := range sortedKeys(dirs[name]) {
 			m, err := s.model(name, tag, dirs[name][tag])
 			if err != nil {
-				// A GGUF that will not parse is not a model, and dropping it keeps a half-written
-				// download out of /api/tags.
 				continue
 			}
 			models = append(models, *m)
@@ -104,8 +96,6 @@ func (s *Store) listRoot(root string) ([]Model, error) {
 	return models, nil
 }
 
-// Only a miss falls through. A root that cannot decide which tag was meant has
-// answered, and searching on would serve a different model.
 func (s *Store) Get(name string) (*Model, error) {
 	for _, root := range s.roots {
 		m, err := s.getIn(root, name)
@@ -164,7 +154,6 @@ func (s *Store) scan(root string) (map[string]map[string]tagFiles, error) {
 			if p == root {
 				return err
 			}
-			// An unreadable subdirectory is not a reason to report no models.
 			return nil
 		}
 		if !d.IsDir() || p == root {
@@ -195,7 +184,7 @@ func (s *Store) scanDir(dir string) (map[string]tagFiles, error) {
 
 	out := map[string]tagFiles{}
 	splits := map[string][]string{}
-	loose := "" // a projector named for the repo rather than for one tag
+	loose := ""
 	var looseSize int64
 
 	for _, e := range entries {
@@ -217,11 +206,10 @@ func (s *Store) scanDir(dir string) (map[string]tagFiles, error) {
 			continue
 		}
 		if parsed.Draft {
-			// A draft model is not servable on its own, serving one answers with the draft's output.
+			// drafts are not servable alone, serving one answers with the draft's output
 			continue
 		}
 		if parsed.Projector {
-			// Publishers ship F32 beside F16, and the larger is better at no cost at this size.
 			if info, err := e.Info(); err == nil && (loose == "" || info.Size() > looseSize) {
 				loose, looseSize = full, info.Size()
 			}
@@ -232,8 +220,6 @@ func (s *Store) scanDir(dir string) (map[string]tagFiles, error) {
 		if parsed.Parts > 0 {
 			stem, _, _ = splitPart(base)
 		}
-		// A file still under its publisher's name is tagged by its quant, so downloads
-		// read without being renamed.
 		tag := stem
 		if _, taken := out[parsed.Tag]; parsed.Tag != "" && !taken {
 			tag = parsed.Tag
@@ -296,15 +282,11 @@ func (s *Store) model(name, tag string, files tagFiles) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	// llama.cpp reads the template from the GGUF itself. It is carried here only so
-	// /api/show can render a Modelfile.
 	m.Template, _ = f.String("tokenizer.chat_template")
 	m.Digest = headerDigest(m.Name, m.Size, f)
 	return m, nil
 }
 
-// Clients key caches on it, so it must survive restarts and change when weights are
-// replaced. The metadata header, size and name separate every model without hashing gigabytes.
 func headerDigest(name string, size int64, f *gguf.File) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%d\x00", name, size)
@@ -314,8 +296,8 @@ func headerDigest(name string, size int64, f *gguf.File) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// llama.cpp's split naming, e.g. "iq3-xxs-00002-of-00003".
 const (
+	// llama.cpp split parts are named <tag>-00002-of-00003, five digits each
 	partWidth  = 5
 	partMarker = "-of-"
 	partSuffix = 1 + partWidth + len(partMarker) + partWidth
@@ -341,7 +323,6 @@ func splitPart(base string) (tag string, part int, ok bool) {
 	return base[:len(base)-partSuffix], part, true
 }
 
-// Leaves a colon in a registry host alone.
 func splitName(name string) (string, string) {
 	p := path(name)
 	i := strings.LastIndex(p, ":")
@@ -352,7 +333,6 @@ func splitName(name string) (string, string) {
 	return name[:off+i], name[off+i+1:]
 }
 
-// Strips any registry host so a colon in host:port is not mistaken for a tag separator.
 func path(name string) string {
 	if i := strings.Index(name, "/"); i >= 0 {
 		return name[i:]
@@ -360,7 +340,6 @@ func path(name string) string {
 	return name
 }
 
-// The name arrives from an HTTP request, so it must not point anywhere else.
 func safeRel(name string) (string, bool) {
 	if name == "" {
 		return "", false

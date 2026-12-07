@@ -245,7 +245,6 @@ func TestDirSplitModelIsOneTag(t *testing.T) {
 	if len(models[0].Parts) != 3 || models[0].Parts[0] != models[0].ModelPath {
 		t.Errorf("Parts = %v, want all three with the first as ModelPath", models[0].Parts)
 	}
-	// llama.cpp loads every part, so /api/tags has to report all of them.
 	if want := 3 * int64(len(gguftest.Bytes(kv))); models[0].Size != want {
 		t.Errorf("Size = %d, want %d", models[0].Size, want)
 	}

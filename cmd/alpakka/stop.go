@@ -47,7 +47,6 @@ func stop(args []string) error {
 	}
 	model := fs.Arg(0)
 
-	// Only a notice, so a failure to ask leaves it out rather than stopping the unload.
 	var loaded psResponse
 	if !*force && getJSON(addr, "/api/ps", &loaded) == nil {
 		if name, busy := generating(loaded, model); busy {
@@ -74,8 +73,6 @@ func stop(args []string) error {
 	return nil
 }
 
-// The server matches a bare or partial name against the store, so this only needs to catch the
-// exact spelling and the empty one. Any other name just goes without the notice.
 func generating(resp psResponse, model string) (string, bool) {
 	for _, m := range resp.Models {
 		if m.Alpakka.Busy && (model == "" || model == m.Name || strings.HasPrefix(m.Name, model+":")) {
@@ -124,9 +121,6 @@ func logs(args []string) error {
 	return nil
 }
 
-// logs --follow reads the stream the server opens on GET /alpakka/logs?follow=1:
-// the header and initial tail first, then each new line as it is logged, until
-// the server exits or the user leaves with Ctrl-C.
 func followLogs(out, meta io.Writer, addr string, n int) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -139,7 +133,7 @@ func followLogs(out, meta io.Writer, addr string, n int) error {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil // left with Ctrl-C before connecting
+			return nil
 		}
 		return fmt.Errorf("is alpakka running? %w", err)
 	}
@@ -164,7 +158,7 @@ func followLogs(out, meta io.Writer, addr string, n int) error {
 				return nil
 			}
 			if errors.Is(err, io.EOF) {
-				return nil // the stream ended, e.g. the server stopped
+				return nil
 			}
 			return err
 		}
@@ -185,7 +179,6 @@ exits, or with Ctrl-C. It waits for a server to start if none is running yet.
 -n shows the last N lines first, at most 400.
 `
 
-// The header goes to stderr so the lines alone can be piped into grep.
 func printLogs(out, meta io.Writer, resp logsResponse, now time.Time) {
 	if resp.Model == "" {
 		fmt.Fprintln(meta, "no llama-server has been started since alpakka did")

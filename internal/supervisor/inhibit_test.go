@@ -20,7 +20,6 @@ func TestInhibitorStartsAndStops(t *testing.T) {
 
 	stopInhibitor(cmd)
 
-	// ProcessState.Exited() is false after SIGTERM, so this only checks that Wait returned.
 	if cmd.ProcessState == nil {
 		t.Error("expected the inhibitor process to have been reaped")
 	}

@@ -2,8 +2,6 @@ package store
 
 import "strings"
 
-// Publishers name files <model>-<quant>.gguf, so the quant token splits the model
-// name from the tag.
 type GGUFName struct {
 	Name      string
 	Tag       string
@@ -14,8 +12,6 @@ type GGUFName struct {
 	Parts     int
 }
 
-// Unsloth's UD- marker is dropped: it names the recipe, not the quant, and would
-// give one quantization two tags.
 func ParseGGUFName(filename string) GGUFName {
 	base := strings.TrimSuffix(lastSegment(filename), ".gguf")
 
@@ -28,7 +24,7 @@ func ParseGGUFName(filename string) GGUFName {
 		out.Projector = true
 		return out
 	}
-	// Unsloth ships imatrix_unsloth.gguf beside the quants. It is calibration data, not a model.
+	// unsloth ships imatrix_unsloth.gguf beside the quants, it's calibration data not a model
 	if strings.HasPrefix(strings.ToLower(base), "imatrix") {
 		out.Imatrix = true
 		return out
@@ -63,10 +59,9 @@ func ParseGGUFName(filename string) GGUFName {
 	return out
 }
 
-// Only "eagle" and "draft" qualify, since "mtp" would match qwen3.5-9b-mtp, a whole
-// model with a built-in MTP head.
 func isDraftName(base string) bool {
 	l := strings.ToLower(base)
+	// qwen3.5-9b-mtp is a whole model with a built-in MTP head, so mtp must not count as draft
 	return strings.Contains(l, "eagle") || strings.Contains(l, "draft")
 }
 

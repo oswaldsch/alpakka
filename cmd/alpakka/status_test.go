@@ -86,7 +86,6 @@ func TestPrintPSShowsPrefillAndDecodeRates(t *testing.T) {
 	e.ExpiresAt = now.Add(-time.Second)
 
 	var out bytes.Buffer
-	// Prefilling with a known prefill rate shows the prefill tok/s.
 	e.Alpakka.Busy = true
 	e.Alpakka.Status.Phase = "prefilling"
 	e.Alpakka.Status.PromptTPS = 48.4
@@ -96,7 +95,6 @@ func TestPrintPSShowsPrefillAndDecodeRates(t *testing.T) {
 		t.Errorf("prefill output missing state and rate:\n%s", out.String())
 	}
 
-	// Generating with a known decode rate shows the decode tok/s.
 	e.Alpakka.Status.Phase = "generating"
 	e.Alpakka.Status.PromptTPS = 48.4
 	e.Alpakka.Status.DecodeTPS = 31
@@ -106,7 +104,6 @@ func TestPrintPSShowsPrefillAndDecodeRates(t *testing.T) {
 		t.Errorf("generate output missing state and rate:\n%s", out.String())
 	}
 
-	// Idle shows no rate.
 	e.Alpakka.Busy = false
 	e.Alpakka.Status.Phase = "idle"
 	out.Reset()

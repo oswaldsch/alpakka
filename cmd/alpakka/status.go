@@ -21,8 +21,6 @@ import (
 	"github.com/oswaldsch/alpakka/internal/config"
 )
 
-// Both ask the running server rather than reading the store, since its -models flag
-// can serve a different set of roots than the config names.
 func list(args []string) error {
 	host, err := serverHost("list", args)
 	if err != nil {
@@ -58,7 +56,6 @@ func ps(args []string) error {
 	return nil
 }
 
-// /api/ps as alpakka answers it: ollama's entry, and what alpakka knows about the process beside it.
 type psResponse struct {
 	Models []psEntry `json:"models"`
 }
@@ -96,7 +93,6 @@ func serverHost(name string, args []string) (string, error) {
 	return host()
 }
 
-// Registers -config and -host, and returns the address to call once fs is parsed.
 func hostFlags(fs *flag.FlagSet) func() (string, error) {
 	var (
 		configPath = fs.String("config", config.DefaultPath(), "path to config.toml")
@@ -124,7 +120,6 @@ func getJSON(host, path string, v any) error {
 	return decodeResponse(resp, path, v)
 }
 
-// No timeout, since the server may first have to finish a response it is streaming.
 func postJSON(ctx context.Context, host, path string, body, v any) error {
 	payload, err := json.Marshal(body)
 	if err != nil {
@@ -146,7 +141,6 @@ func postJSON(ctx context.Context, host, path string, body, v any) error {
 	return decodeResponse(resp, path, v)
 }
 
-// The server's {"error": ...} is the message worth showing, not the raw body.
 func decodeResponse(resp *http.Response, path string, v any) error {
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
@@ -215,7 +209,6 @@ func printPS(w io.Writer, resp psResponse, verbose bool, now time.Time) {
 	}
 }
 
-// Only what was set, since most of the runtime is left at llama.cpp's defaults.
 func runtimeSettings(rt config.Runtime) string {
 	b, _ := json.Marshal(rt)
 	var fields map[string]any
@@ -236,11 +229,6 @@ func runtimeSettings(rt config.Runtime) string {
 	return strings.Join(out, " ")
 }
 
-// phaseLabel renders the STATE column: the model's current phase, plus the tokens
-// per second of that phase when a rate is known. During prefilling llama.cpp has not
-// finished the prompt yet, so the prefill rate is reported once it is known; decode
-// fills in as tokens are generated. An older server that only sends busy falls back
-// to idle/generating.
 func phaseLabel(busy bool, phase string, promptTPS, decodeTPS float64) string {
 	switch phase {
 	case "prefilling", "generating", "idle":

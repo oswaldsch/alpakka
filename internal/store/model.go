@@ -1,4 +1,3 @@
-// Package store resolves models from a directory of GGUF files, read-only.
 package store
 
 import (
@@ -21,9 +20,7 @@ type Model struct {
 	ProjectorPath string
 	Template      string
 
-	// Every file of the weights, one unless llama.cpp split them. ModelPath is the first.
-	Parts []string
-	// A projector named for the repo rather than the tag serves every tag beside it.
+	Parts           []string
 	ProjectorShared bool
 
 	cache *ggufCache
@@ -67,8 +64,6 @@ func (m *Model) Details() api.ModelDetails {
 	return d
 }
 
-// Follows /api/show, which computes live. /api/tags answers from a pull-time cache and
-// disagrees (gemma4:e4b), and clients query /api/show before sending tools or asking for thinking.
 func (m *Model) Capabilities() []model.Capability {
 	var caps []model.Capability
 	add := func(c model.Capability) {
@@ -84,7 +79,6 @@ func (m *Model) Capabilities() []model.Capability {
 	if err != nil {
 		add(model.CapabilityCompletion)
 	} else {
-		// The GGUF's own chat template is what llama.cpp applies, so it is the honest source.
 		tmpl, _ := f.String("tokenizer.chat_template")
 		if chatTemplateHasTools(tmpl) {
 			add(model.CapabilityTools)
@@ -98,14 +92,14 @@ func (m *Model) Capabilities() []model.Capability {
 		} else {
 			add(model.CapabilityCompletion)
 		}
-		// These live under the architecture namespace, e.g. gemma4.vision.block_count.
+		// gguf keeps vision and audio keys under the architecture prefix, e.g. gemma4.vision.block_count
 		if _, ok := f.ArchKV("vision.block_count"); ok {
 			add(model.CapabilityVision)
 		}
 		if _, ok := f.ArchKV("audio.block_count"); ok {
 			add(model.CapabilityAudio)
 		}
-		// Harmony templates reason in channels, which the <think> check cannot see.
+		// harmony templates reason in channels, which the <think> check cannot see
 		if f.Architecture() == "gpt-oss" {
 			add(model.CapabilityThinking)
 		}
@@ -132,15 +126,13 @@ func chatTemplateHasThinking(tmpl string) bool {
 	if strings.Contains(tmpl, "<think>") && strings.Contains(tmpl, "</think>") {
 		return true
 	}
-	// Some Qwen and DeepSeek templates strip earlier reasoning by splitting on the
-	// closing tag, so reasoning is still extractable.
+	// qwen and deepseek templates split on the closing think tag, so reasoning is still extractable
 	return (strings.Contains(tmpl, "content.split('</think>')") ||
 		strings.Contains(tmpl, `content.split("</think>")`)) &&
 		!strings.Contains(tmpl, "reasoning_content") &&
 		!strings.Contains(tmpl, "<SPECIAL_12>")
 }
 
-// Decides a process-level flag: llama-server needs --embeddings for one and not the other.
 func (m *Model) IsEmbedding() bool {
 	for _, c := range m.Capabilities() {
 		if c == model.CapabilityEmbedding {
@@ -150,7 +142,6 @@ func (m *Model) IsEmbedding() bool {
 	return false
 }
 
-// Dedicated embedding models name a pooling type and causal models do not.
 func (m *Model) DeclaresPooling() bool {
 	f, err := m.GGUF()
 	if err != nil {

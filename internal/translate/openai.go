@@ -1,4 +1,3 @@
-// Package translate converts between ollama's wire format and llama-server's OpenAI API.
 package translate
 
 import (
@@ -26,7 +25,6 @@ type Request struct {
 	Stop          []string  `json:"stop,omitempty"`
 	Tools         api.Tools `json:"tools,omitempty"`
 
-	// llama-server accepts the rest of ollama's samplers under these names, so they are forwarded.
 	Mirostat         *int     `json:"mirostat,omitempty"`
 	MirostatTau      *float32 `json:"mirostat_tau,omitempty"`
 	MirostatEta      *float32 `json:"mirostat_eta,omitempty"`
@@ -36,14 +34,11 @@ type Request struct {
 	TypicalP         *float32 `json:"typical_p,omitempty"`
 	NumKeep          *int     `json:"n_keep,omitempty"`
 
-	// Set only by the benchmark endpoint: a cached prefix would make prefill look free
-	// and early stopping would skew decode over a token count the caller did not choose.
 	CachePrompt *bool `json:"cache_prompt,omitempty"`
 	IgnoreEOS   *bool `json:"ignore_eos,omitempty"`
 
 	ResponseFormat json.RawMessage `json:"response_format,omitempty"`
 
-	// llama.cpp's hook into the jinja template, where reasoning_effort goes.
 	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
 
 	StreamOptions *StreamOptions `json:"stream_options,omitempty"`
@@ -77,11 +72,8 @@ type Chunk struct {
 		Index        int    `json:"index"`
 		FinishReason string `json:"finish_reason"`
 		Delta        struct {
-			Role string `json:"role"`
-			// Content is null on the opening chunk, so it is a pointer.
-			Content *string `json:"content"`
-			// llama.cpp emits reasoning_content and ollama's OpenAI surface calls it reasoning.
-			// Both are accepted.
+			Role             string     `json:"role"`
+			Content          *string    `json:"content"`
 			ReasoningContent *string    `json:"reasoning_content"`
 			Reasoning        *string    `json:"reasoning"`
 			ToolCalls        []ToolCall `json:"tool_calls"`
@@ -103,7 +95,6 @@ type Usage struct {
 	CompletionTokens int `json:"completion_tokens"`
 }
 
-// llama.cpp's timing extension, the source of ollama's prompt_eval_duration and eval_duration.
 type Timings struct {
 	PromptN        int     `json:"prompt_n"`
 	PromptMS       float64 `json:"prompt_ms"`
@@ -113,7 +104,6 @@ type Timings struct {
 	DraftNAccepted int     `json:"draft_n_accepted"`
 }
 
-// The load is added to totalDuration because ollama's total_duration covers the whole request.
 func (c *Chunk) Metrics(loadDuration, totalDuration time.Duration) api.Metrics {
 	m := api.Metrics{LoadDuration: loadDuration, TotalDuration: loadDuration + totalDuration}
 	if c.Usage != nil {
@@ -196,7 +186,7 @@ func BuildRequest(model string, msgs []Message, p config.Profile, stream bool) *
 		TypicalP:         p.TypicalP,
 		NumKeep:          p.NumKeep,
 	}
-	// Ollama uses -1 for no limit, OpenAI wants the field absent.
+	// ollama uses -1 for no limit, but openai wants the field absent
 	if p.NumPredict != nil && *p.NumPredict >= 0 {
 		r.MaxTokens = p.NumPredict
 	}
@@ -205,14 +195,12 @@ func BuildRequest(model string, msgs []Message, p config.Profile, stream bool) *
 		SetReasoningEffort(r.ChatTemplateKwargs, *p.ReasoningEffort)
 	}
 	if stream {
-		// Without this the final chunk carries no token counts and ollama clients see zeroed eval_count.
+		// openai only sends token counts on the final chunk with include_usage, else eval_count is zero
 		r.StreamOptions = &StreamOptions{IncludeUsage: true}
 	}
 	return r
 }
 
-// Message.Thinking is never forwarded: OpenAI's message shape has no slot for historical
-// reasoning and the model's own template drops it there too.
 func FromOllamaMessages(in []api.Message) []Message {
 	out := make([]Message, 0, len(in))
 	for _, m := range in {
@@ -252,11 +240,9 @@ func dataURL(img api.ImageData) string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(img)
 }
 
-// reasoning_effort=none leaves thinking on and Qwen3.5-9B then spends its whole token
-// budget without answering, so enable_thinking=false is what actually turns it off.
-// Qwen4's template raises on reasoning_effort=off while enable_thinking is true.
 func SetReasoningEffort(kwargs map[string]any, effort string) {
 	if effort == "none" || effort == "off" {
+		// qwen3.5 spends its budget unanswered on reasoning_effort=none, so send enable_thinking=false
 		kwargs["enable_thinking"] = false
 		return
 	}

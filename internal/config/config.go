@@ -1,4 +1,3 @@
-// Package config holds alpakka's settings and per-model llama-server flag profiles.
 package config
 
 import (
@@ -15,24 +14,19 @@ import (
 )
 
 type Config struct {
-	Server Server `toml:"server"`
-	Store  Store  `toml:"store"`
-	Llama  Llama  `toml:"llama"`
-	// Maps an rpc_servers "host:port" to the MAC that gets a Wake-on-LAN packet
-	// before a load offloads onto it.
+	Server   Server             `toml:"server"`
+	Store    Store              `toml:"store"`
+	Llama    Llama              `toml:"llama"`
 	WoL      map[string]string  `toml:"wol"`
 	Defaults Profile            `toml:"defaults"`
 	Models   map[string]Profile `toml:"models"`
 }
 
 type Server struct {
-	Listen string `toml:"listen"`
-	// Empty means ollama's default origins. Without them browser clients fail
-	// with a CORS error and no server-side trace.
+	Listen  string   `toml:"listen"`
 	Origins []string `toml:"origins"`
 }
 
-// Roots are searched in order, so an earlier root shadows later ones.
 type Store struct {
 	Roots []string `toml:"roots"`
 }
@@ -44,8 +38,6 @@ type Llama struct {
 
 func (l Llama) Binary() string { return filepath.Join(l.LibDir, "llama-server") }
 
-// ggml only looks for libggml-hip.so in the executable and working directories,
-// otherwise the server silently runs on CPU.
 func (l Llama) BackendDir() string { return filepath.Join(l.LibDir, l.Backend) }
 
 type StringList []string
@@ -80,65 +72,44 @@ func splitList(s string) []string {
 	return out
 }
 
-// Fields are pointers so unset differs from the zero value, letting request
-// options layer over model defaults over global defaults.
 type Profile struct {
-	// Process-level: a change requires a llama-server restart.
-	NumCtx     *int    `toml:"num_ctx"`
-	CacheTypeK *string `toml:"cache_type_k"`
-	CacheTypeV *string `toml:"cache_type_v"`
-	// llama.cpp gives the MTP draft context an f16 cache by default, 512 MiB at 128K.
-	CacheTypeKDraft *string `toml:"cache_type_k_draft"`
-	CacheTypeVDraft *string `toml:"cache_type_v_draft"`
-	NumBatch        *int    `toml:"num_batch"`
-	NumUBatch       *int    `toml:"num_ubatch"`
-	LoadMode        *string `toml:"load_mode"`
-	SpecType        *string `toml:"spec_type"`
-	SpecDraftNMax   *int    `toml:"spec_draft_n_max"`
-	SpecDraftNMin   *int    `toml:"spec_draft_n_min"`
-	// Needs a llama.cpp build from the mtp-speed branch, upstream has no such flag.
-	SpecDraftHeadRows *int    `toml:"spec_draft_head_rows"`
-	SpecDraftNUBatch  *int    `toml:"spec_draft_n_ubatch"`
-	SpecDraftSampling *string `toml:"spec_draft_sampling"`
-	SpecDraftModel    *string `toml:"spec_draft_model" option:"-"`
-	FitTarget         *string `toml:"fit_target"`
-	NumGPU            *int    `toml:"num_gpu"`
-	// Lets a bounded -ngl profile leave layers on the CPU. Unset keeps the strict fit check.
-	AllowPartialOffload *bool `toml:"allow_partial_offload"`
-	// Fail-closed ceiling measured from the child's DRM fdinfo, including caches and graphs.
-	GPUVRAMCapMiB *int    `toml:"gpu_vram_cap_mib"`
-	Parallel      *int    `toml:"parallel" option:"-"`
-	FlashAttn     *string `toml:"flash_attn"`
-	Projector     *bool   `toml:"projector"`
-	Backend       *string `toml:"backend"`
-	// Deliberate CPU placement, not the spill the fit check refuses. The
-	// offloaded N/M count ignores per-tensor placement, so it still reports N/N.
-	NumCPUMoE      *int     `toml:"num_cpu_moe"`
-	OverrideTensor []string `toml:"override_tensor"`
-	// rpc-server has no auth or encryption, so these must be LAN-only.
-	RPCServers []string `toml:"rpc_servers"`
-	// llama.cpp keeps each layer's KV on the GPU holding that layer, so this is
-	// the only way to move KV between cards. NoKVOffload moves it to host RAM.
-	Device      StringList `toml:"device"`
-	TensorSplit *string    `toml:"tensor_split"`
-	SplitMode   *string    `toml:"split_mode"`
-	MainGPU     *int       `toml:"main_gpu"`
-	NoKVOffload *bool      `toml:"no_kv_offload"`
-	// llama.cpp PR #27861, unmerged: a decode-only VRAM LRU over host experts,
-	// pointless without NumCPUMoE or OverrideTensor.
-	MoEExpertCache        *int `toml:"moe_expert_cache"`
-	MoEExpertCacheInserts *int `toml:"moe_expert_cache_inserts"`
-	// Streams KV pages from pinned host RAM through a VRAM arena of this size. The
-	// MTP draft context is not streamed and needs its own VRAM on top.
-	KVStreamArenaMiB *int `toml:"kv_stream_arena_mib"`
-	// llama-server refuses /v1/embeddings without it and refuses generation with
-	// it, so it is process-level.
-	Embeddings *bool `toml:"embeddings"`
-	// Unset uses the model's own pooling. A causal model has none and llama.cpp's
-	// OpenAI endpoint rejects "none".
-	Pooling *string `toml:"pooling"`
+	NumCtx                *int       `toml:"num_ctx"`
+	CacheTypeK            *string    `toml:"cache_type_k"`
+	CacheTypeV            *string    `toml:"cache_type_v"`
+	CacheTypeKDraft       *string    `toml:"cache_type_k_draft"`
+	CacheTypeVDraft       *string    `toml:"cache_type_v_draft"`
+	NumBatch              *int       `toml:"num_batch"`
+	NumUBatch             *int       `toml:"num_ubatch"`
+	LoadMode              *string    `toml:"load_mode"`
+	SpecType              *string    `toml:"spec_type"`
+	SpecDraftNMax         *int       `toml:"spec_draft_n_max"`
+	SpecDraftNMin         *int       `toml:"spec_draft_n_min"`
+	SpecDraftHeadRows     *int       `toml:"spec_draft_head_rows"`
+	SpecDraftNUBatch      *int       `toml:"spec_draft_n_ubatch"`
+	SpecDraftSampling     *string    `toml:"spec_draft_sampling"`
+	SpecDraftModel        *string    `toml:"spec_draft_model" option:"-"`
+	FitTarget             *string    `toml:"fit_target"`
+	NumGPU                *int       `toml:"num_gpu"`
+	AllowPartialOffload   *bool      `toml:"allow_partial_offload"`
+	GPUVRAMCapMiB         *int       `toml:"gpu_vram_cap_mib"`
+	Parallel              *int       `toml:"parallel" option:"-"`
+	FlashAttn             *string    `toml:"flash_attn"`
+	Projector             *bool      `toml:"projector"`
+	Backend               *string    `toml:"backend"`
+	NumCPUMoE             *int       `toml:"num_cpu_moe"`
+	OverrideTensor        []string   `toml:"override_tensor"`
+	RPCServers            []string   `toml:"rpc_servers"`
+	Device                StringList `toml:"device"`
+	TensorSplit           *string    `toml:"tensor_split"`
+	SplitMode             *string    `toml:"split_mode"`
+	MainGPU               *int       `toml:"main_gpu"`
+	NoKVOffload           *bool      `toml:"no_kv_offload"`
+	MoEExpertCache        *int       `toml:"moe_expert_cache"`
+	MoEExpertCacheInserts *int       `toml:"moe_expert_cache_inserts"`
+	KVStreamArenaMiB      *int       `toml:"kv_stream_arena_mib"`
+	Embeddings            *bool      `toml:"embeddings"`
+	Pooling               *string    `toml:"pooling"`
 
-	// Request-level: applied per request, no restart.
 	ReasoningEffort *string  `toml:"reasoning_effort"`
 	Temperature     *float32 `toml:"temperature"`
 	TopK            *int     `toml:"top_k"`
@@ -158,12 +129,9 @@ type Profile struct {
 	TypicalP         *float32 `toml:"typical_p"`
 	NumKeep          *int     `toml:"num_keep"`
 
-	// Requests carry keep_alive as a top-level field, not as an option.
 	KeepAlive *string `toml:"keep_alive" option:"-"`
 }
 
-// The profile defaults are the settings the gfx1200-lab benchmarks favoured. There is
-// no default llama.cpp build, so the config has to name one.
 func Default() Config {
 	return Config{
 		Server: Server{Listen: "127.0.0.1:11435"},
@@ -252,7 +220,6 @@ func (c Config) ForModel(name string) Profile {
 	if over, ok := c.Models[name]; ok {
 		p = Merge(p, over)
 	}
-	// A config may key a model by bare name while requests use name:tag.
 	if bare, _, ok := splitTag(name); ok {
 		if over, ok := c.Models[bare]; ok {
 			p = Merge(p, over)
@@ -273,7 +240,6 @@ func splitTag(name string) (string, string, bool) {
 	return "", "", false
 }
 
-// Every Profile field is a pointer or a slice, so nil is unset and anything else wins.
 func Merge(base, over Profile) Profile {
 	out := base
 	dst, src := reflect.ValueOf(&out).Elem(), reflect.ValueOf(over)
@@ -299,7 +265,7 @@ var reFitTarget = regexp.MustCompile(`^[0-9]+(,[0-9]+)*$`)
 
 var reTensorSplit = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?)*$`)
 
-// "none" is what turns thinking off, since even "low" yields pages of reasoning and no answer.
+// "low" still reasons for pages without answering, so "none" is the only thing that turns thinking off
 var ValidEfforts = []string{"none", "low", "medium", "xhigh"}
 
 var effortsByArch = map[string][]string{
@@ -361,7 +327,6 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// The model's family, and so its exact effort set, is only known when a request resolves it.
 func (p Profile) Validate() error {
 	if p.ReasoningEffort != nil && !anyFamilyAccepts(*p.ReasoningEffort) {
 		return fmt.Errorf("reasoning_effort %q: no model family accepts it", *p.ReasoningEffort)
@@ -440,57 +405,47 @@ func (p Profile) KeepAliveDuration() time.Duration {
 	return d
 }
 
-// Comparable on purpose: the supervisor reloads when two Runtimes differ.
-// The json tags match the request options vocabulary.
 type Runtime struct {
-	Model           string `json:"model"`
-	ModelPath       string `json:"model_path"`
-	ProjectorPath   string `json:"projector_path"`
-	NumCtx          int    `json:"num_ctx"`
-	CacheTypeK      string `json:"cache_type_k"`
-	CacheTypeV      string `json:"cache_type_v"`
-	CacheTypeKDraft string `json:"cache_type_k_draft"`
-	CacheTypeVDraft string `json:"cache_type_v_draft"`
-	// Zero or empty leaves llama.cpp's own default.
-	NumBatch            int    `json:"num_batch"`
-	NumUBatch           int    `json:"num_ubatch"`
-	LoadMode            string `json:"load_mode"`
-	SpecType            string `json:"spec_type"`
-	SpecDraftNMax       int    `json:"spec_draft_n_max"`
-	SpecDraftNMin       int    `json:"spec_draft_n_min"`
-	SpecDraftHeadRows   int    `json:"spec_draft_head_rows"`
-	SpecDraftNUBatch    int    `json:"spec_draft_n_ubatch"`
-	SpecDraftSampling   string `json:"spec_draft_sampling"`
-	SpecDraftModel      string `json:"spec_draft_model"`
-	FitTarget           string `json:"fit_target"`
-	NumGPU              int    `json:"num_gpu"`
-	AllowPartialOffload bool   `json:"allow_partial_offload"`
-	GPUVRAMCapMiB       int    `json:"gpu_vram_cap_mib"`
-	Parallel            int    `json:"parallel"`
-	FlashAttn           string `json:"flash_attn"`
-	Backend             string `json:"backend"`
-	NumCPUMoE           int    `json:"num_cpu_moe"`
-	// Joined by commas, llama.cpp's own separator, so nothing is lost. A slice
-	// would cost Runtime its comparability.
-	OverrideTensor string `json:"override_tensor"`
-	RPCServers     string `json:"rpc_servers"`
-	Device         string `json:"device"`
-	TensorSplit    string `json:"tensor_split"`
-	SplitMode      string `json:"split_mode"`
-	// -1 when unset, because 0 is a real device index.
-	MainGPU               int  `json:"main_gpu"`
-	NoKVOffload           bool `json:"no_kv_offload"`
-	MoEExpertCache        int  `json:"moe_expert_cache"`
-	MoEExpertCacheInserts int  `json:"moe_expert_cache_inserts"`
-	KVStreamArenaMiB      int  `json:"kv_stream_arena_mib"`
-	// llama-server cannot serve generation and embeddings from one process, so
-	// switching between them reloads.
-	Embedding bool   `json:"embeddings"`
-	Pooling   string `json:"pooling"`
+	Model                 string `json:"model"`
+	ModelPath             string `json:"model_path"`
+	ProjectorPath         string `json:"projector_path"`
+	NumCtx                int    `json:"num_ctx"`
+	CacheTypeK            string `json:"cache_type_k"`
+	CacheTypeV            string `json:"cache_type_v"`
+	CacheTypeKDraft       string `json:"cache_type_k_draft"`
+	CacheTypeVDraft       string `json:"cache_type_v_draft"`
+	NumBatch              int    `json:"num_batch"`
+	NumUBatch             int    `json:"num_ubatch"`
+	LoadMode              string `json:"load_mode"`
+	SpecType              string `json:"spec_type"`
+	SpecDraftNMax         int    `json:"spec_draft_n_max"`
+	SpecDraftNMin         int    `json:"spec_draft_n_min"`
+	SpecDraftHeadRows     int    `json:"spec_draft_head_rows"`
+	SpecDraftNUBatch      int    `json:"spec_draft_n_ubatch"`
+	SpecDraftSampling     string `json:"spec_draft_sampling"`
+	SpecDraftModel        string `json:"spec_draft_model"`
+	FitTarget             string `json:"fit_target"`
+	NumGPU                int    `json:"num_gpu"`
+	AllowPartialOffload   bool   `json:"allow_partial_offload"`
+	GPUVRAMCapMiB         int    `json:"gpu_vram_cap_mib"`
+	Parallel              int    `json:"parallel"`
+	FlashAttn             string `json:"flash_attn"`
+	Backend               string `json:"backend"`
+	NumCPUMoE             int    `json:"num_cpu_moe"`
+	OverrideTensor        string `json:"override_tensor"`
+	RPCServers            string `json:"rpc_servers"`
+	Device                string `json:"device"`
+	TensorSplit           string `json:"tensor_split"`
+	SplitMode             string `json:"split_mode"`
+	MainGPU               int    `json:"main_gpu"`
+	NoKVOffload           bool   `json:"no_kv_offload"`
+	MoEExpertCache        int    `json:"moe_expert_cache"`
+	MoEExpertCacheInserts int    `json:"moe_expert_cache_inserts"`
+	KVStreamArenaMiB      int    `json:"kv_stream_arena_mib"`
+	Embedding             bool   `json:"embeddings"`
+	Pooling               string `json:"pooling"`
 }
 
-// The profile can suppress the projector, which on a 16 GB card decides whether
-// the model fits, and can override the detected embedding flag.
 func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool) Runtime {
 	rt := Runtime{
 		Model:                 model,

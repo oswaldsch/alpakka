@@ -33,7 +33,7 @@ type Bar interface {
 	Close()
 }
 
-// The token comes from the environment, the only way a gated repo pulls without prompting.
+// gated huggingface repos reject anonymous requests, so read the token from the environment
 func NewClient(logf func(string, ...any)) *Client {
 	token := os.Getenv("HF_TOKEN")
 	if token == "" {
@@ -54,7 +54,7 @@ type Entry struct {
 	} `json:"lfs"`
 }
 
-// For an LFS file the outer size may describe the pointer, not the object.
+// for an LFS file the outer size may describe the pointer, not the object
 func (e Entry) size() int64 {
 	if e.LFS != nil && e.LFS.Size > 0 {
 		return e.LFS.Size
@@ -101,7 +101,7 @@ type Plan struct {
 	Name      string
 	Tag       string
 	Weights   []Entry
-	Projector *Entry // the repo's mmproj, whether or not it was asked for
+	Projector *Entry
 	Size      int64
 }
 
@@ -124,7 +124,6 @@ func (c *Client) Resolve(ctx context.Context, ref Ref) (*Plan, error) {
 	for i, e := range entries {
 		parsed := store.ParseGGUFName(e.Path)
 		if parsed.Projector {
-			// Publishers ship F32 beside F16, and the larger costs nothing at this size.
 			if projector == nil || e.size() > projector.size() {
 				projector = &entries[i]
 			}
@@ -159,8 +158,7 @@ func (c *Client) Resolve(ctx context.Context, ref Ref) (*Plan, error) {
 	return plan, nil
 }
 
-// Keyed by name as well as tag: files with no quant token in their name (APEX's
-// "I-Compact") all get the tag "latest" and would otherwise merge into one split model.
+// apex files have no quant token, so they all get tag "latest" and need the name in the key
 func groupKey(parsed store.GGUFName) (key, tag string) {
 	tag = parsed.Tag
 	if tag == "" {
@@ -202,7 +200,6 @@ func pick(ref Ref, groups map[string]*group) (*group, error) {
 	return nil, fmt.Errorf("%s has no %s, only: %s", ref.Repo, ref.Quant, strings.Join(tags, ", "))
 }
 
-// The repo's -GGUF suffix names the format rather than the model.
 func modelName(repo, file string) string {
 	if name := store.ParseGGUFName(file).Name; name != "" {
 		return name
@@ -218,8 +215,7 @@ func (c *Client) FileURL(repo, revision, path string) string {
 		c.Endpoint, escapePath(repo), escapePath(revision), escapePath(path))
 }
 
-// The separators are part of the route, so escaping the whole path turns
-// owner/repo into one component and the request 400s.
+// escaping the whole path turns owner/repo into one segment, which the hub answers with 400
 func escapePath(p string) string {
 	parts := strings.Split(p, "/")
 	for i, s := range parts {

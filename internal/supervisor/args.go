@@ -6,7 +6,7 @@ import (
 	"github.com/oswaldsch/alpakka/internal/config"
 )
 
-// High enough to print the "offloaded N/M layers to GPU" line, which the fit check reads.
+// llama-server logs the "offloaded N/M layers" line only at this verbosity, which the fit check reads
 const logVerbosity = "5"
 
 func Args(rt config.Runtime, port int) []string {
@@ -18,26 +18,20 @@ func Args(rt config.Runtime, port int) []string {
 		"--no-webui",
 		"-lv", logVerbosity,
 
-		// Chat templating is llama.cpp's job. Only its jinja path has
-		// chat_template_kwargs, which reasoning_effort rides on.
+		// llama.cpp only honors chat_template_kwargs on the jinja path, which reasoning_effort needs
 		"--jinja",
 
 		"--parallel", strconv.Itoa(rt.Parallel),
 		"-c", strconv.Itoa(rt.NumCtx),
 	}
 
-	// Never let llama.cpp quietly shrink context or offload to make something fit.
-	// A silently downgraded load is the failure this project exists to avoid.
-	// fit aborts when -ngl is given, and num_ctx still pins the context; a layer it
-	// leaves on the CPU fails the fit check.
+	// llama.cpp's --fit quietly shrinks context and offload to fit, so it is off unless fit_target is set
 	if rt.FitTarget != "" {
 		args = append(args, "--fit", "on", "--fit-target", rt.FitTarget)
 	} else {
 		args = append(args, "--fit", "off", "-ngl", strconv.Itoa(rt.NumGPU))
 	}
 
-	// llama-server serves /v1/embeddings only when started for it and then refuses
-	// generation, so this is part of the runtime.
 	if rt.Embedding {
 		args = append(args, "--embeddings")
 	}
@@ -71,17 +65,14 @@ func Args(rt config.Runtime, port int) []string {
 		args = append(args, "--load-mode", rt.LoadMode)
 	}
 
-	// Deliberate CPU placement, not the spill --fit off prevents.
 	if rt.NumCPUMoE > 0 {
 		args = append(args, "--n-cpu-moe", strconv.Itoa(rt.NumCPUMoE))
 	}
-	// One comma-separated flag, since repeating --override-tensor makes llama.cpp warn
-	// that only the last value counts, which every load diagnosis would pick up.
+	// llama.cpp keeps only the last --override-tensor, so join the values into one flag
 	if rt.OverrideTensor != "" {
 		args = append(args, "--override-tensor", rt.OverrideTensor)
 	}
-	// Each RPC endpoint is another device for llama.cpp's default layer split, so
-	// no --split-mode is needed.
+	// llama.cpp treats each rpc endpoint as a device for the default layer split, so no --split-mode
 	if rt.RPCServers != "" {
 		args = append(args, "--rpc", rt.RPCServers)
 	}
@@ -102,8 +93,7 @@ func Args(rt config.Runtime, port int) []string {
 		args = append(args, "--no-kv-offload")
 	}
 
-	// PR #27861, unmerged: a build without it exits on the unknown flag, so nothing
-	// is passed unless asked for.
+	// --moe-expert-cache is from unmerged llama.cpp PR #27861, an unpatched build exits on it
 	if rt.MoEExpertCache > 0 {
 		args = append(args, "--moe-expert-cache", strconv.Itoa(rt.MoEExpertCache))
 		if rt.MoEExpertCacheInserts > 0 {
@@ -111,8 +101,7 @@ func Args(rt config.Runtime, port int) []string {
 		}
 	}
 
-	// Streaming KV through a fixed VRAM arena lets a context larger than the card
-	// run. It only covers the target context, not an MTP draft cache.
+	// --kv-stream-arena-mib only covers the target context, not the MTP draft cache
 	if rt.KVStreamArenaMiB > 0 {
 		args = append(args, "--kv-stream-arena-mib", strconv.Itoa(rt.KVStreamArenaMiB))
 	}
@@ -125,8 +114,6 @@ func Args(rt config.Runtime, port int) []string {
 		if rt.SpecDraftNMin > 0 {
 			args = append(args, "--spec-draft-n-min", strconv.Itoa(rt.SpecDraftNMin))
 		}
-		// A build without the mtp-speed patch exits on the unknown flag, so nothing
-		// is passed unless asked for.
 		if rt.SpecDraftHeadRows > 0 {
 			args = append(args, "--spec-draft-head-rows", strconv.Itoa(rt.SpecDraftHeadRows))
 		}
@@ -141,7 +128,6 @@ func Args(rt config.Runtime, port int) []string {
 		}
 	}
 
-	// The vision projector reserves over a gigabyte of VRAM whether or not a request uses it.
 	if rt.ProjectorPath != "" {
 		args = append(args, "--mmproj", rt.ProjectorPath)
 	} else {

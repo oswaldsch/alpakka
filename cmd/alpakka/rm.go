@@ -64,7 +64,6 @@ func rm(args []string) error {
 			return err
 		}
 		fmt.Printf("deleted %s (%s)\n", m.Name, humanBytes(m.Size))
-		// The next root down takes the name over, which is worth knowing before it gets loaded.
 		if next, err := s.Get(m.Name); err == nil {
 			fmt.Printf("%s is still served, from %s\n", next.Name, filepath.Dir(next.ModelPath))
 		}
@@ -72,7 +71,6 @@ func rm(args []string) error {
 	return nil
 }
 
-// A server that cannot be reached has nothing loaded to break.
 func loadedOn(addr, model string) bool {
 	var resp api.ProcessResponse
 	if err := getJSON(addr, "/api/ps", &resp); err != nil {
@@ -86,7 +84,6 @@ func loadedOn(addr, model string) bool {
 	return false
 }
 
-// A projector named for the repo serves every tag beside it, so it goes only with the last of them.
 func removeModel(m *store.Model) error {
 	for _, p := range m.Parts {
 		if err := os.Remove(p); err != nil {
@@ -105,7 +102,6 @@ func removeModel(m *store.Model) error {
 			}
 		}
 	}
-	// Only removed when empty. Anything else in there, an imatrix or a .part, was not this model's.
 	if empty, _ := isEmptyDir(dir); empty {
 		_ = os.Remove(dir)
 	}

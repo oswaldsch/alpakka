@@ -72,7 +72,6 @@ spec_draft_n_max = 2
 }
 
 func TestRejectsBadReasoningEffort(t *testing.T) {
-	// The template silently promotes "high" to xhigh, the slow path the caller wanted to avoid.
 	if _, err := Load(write(t, "[defaults]\nreasoning_effort = \"none\"\n")); err != nil {
 		t.Fatalf("reasoning_effort = none must be accepted: %v", err)
 	}
@@ -159,7 +158,6 @@ func TestRejectsBadWoLMAC(t *testing.T) {
 }
 
 func TestRejectsEUI64WoLMAC(t *testing.T) {
-	// Parses as a MAC but is not 6 bytes, which the magic packet format requires.
 	if _, err := Load(write(t, "[wol]\n\"192.168.178.62:50052\" = \"aa:bb:cc:ff:fe:dd:ee:ff\"\n")); err == nil {
 		t.Fatal("expected an 8-byte EUI-64 address to be rejected")
 	}
@@ -294,7 +292,6 @@ func TestMoEOffloadIsProcessLevel(t *testing.T) {
 	}
 }
 
-// The expert cache is an unmerged draft upstream, so it stays off unless asked for.
 func TestMoEExpertCacheIsOffUnlessAskedFor(t *testing.T) {
 	p, err := Apply(Profile{}, map[string]any{
 		"moe_expert_cache":         8.0,
@@ -317,8 +314,6 @@ func TestMoEExpertCacheIsOffUnlessAskedFor(t *testing.T) {
 	}
 }
 
-// Upstream streams one sequence only, so a profile asking for both must fail at
-// load, not at the first concurrent request.
 func TestRejectsKVStreamArenaWithParallelAboveOne(t *testing.T) {
 	if _, err := Load(write(t, "[defaults]\nkv_stream_arena_mib = 2048\nparallel = 4\n")); err == nil {
 		t.Fatal("expected kv_stream_arena_mib with parallel = 4 to be rejected")
@@ -428,7 +423,6 @@ roots = ["~/models", "/var/lib/ollama/.ollama/models"]
 	}
 }
 
-// No [store] section leaves root choice to the caller, it does not mean there are none.
 func TestStoreRootsDefaultToNothing(t *testing.T) {
 	cfg, err := Load(write(t, "[server]\nlisten = \":1\"\n"))
 	if err != nil {
@@ -516,7 +510,6 @@ func TestMergeCarriesEveryField(t *testing.T) {
 	}
 }
 
-// A field type without a setter panics, so this also covers every new option.
 func TestEveryOptionRejectsTheWrongType(t *testing.T) {
 	for key := range optionFields {
 		if _, err := Apply(Profile{}, map[string]any{key: struct{}{}}); err == nil {

@@ -13,8 +13,6 @@ import (
 
 var ggufMagic = []byte("GGUF")
 
-// The bytes land in dest+".part" until the whole file is there and its magic checks
-// out. Keeping the partial is the point, so a 10 GB pull over a flaky link can resume.
 func (c *Client) Download(ctx context.Context, url, dest string, size int64) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
@@ -26,7 +24,6 @@ func (c *Client) Download(ctx context.Context, url, dest string, size int64) err
 		have = info.Size()
 	}
 	if size > 0 && have > size {
-		// The remote file changed under a half-finished download.
 		if err := os.Remove(part); err != nil {
 			return err
 		}
@@ -71,7 +68,7 @@ func (c *Client) fetch(ctx context.Context, url, part string, have, size int64) 
 	flags := os.O_CREATE | os.O_WRONLY
 	switch resp.StatusCode {
 	case http.StatusOK:
-		// The server ignored the range, so what is on disk is not a prefix of what is arriving.
+		// servers that ignore Range reply 200 with the whole file, so the partial must be truncated
 		flags |= os.O_TRUNC
 		have = 0
 	case http.StatusPartialContent:
@@ -143,7 +140,6 @@ type readerFunc func([]byte) (int, error)
 
 func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
-// An HTML error page saved under a .gguf name is what this catches.
 func checkMagic(path string) error {
 	f, err := os.Open(path)
 	if err != nil {

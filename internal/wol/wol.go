@@ -1,4 +1,3 @@
-// Package wol sends Wake-on-LAN magic packets.
 package wol
 
 import (
@@ -7,7 +6,6 @@ import (
 	"syscall"
 )
 
-// Nodes are LAN-only like --rpc, so a broadcast is always in reach.
 func Wake(mac string) error {
 	hw, err := net.ParseMAC(mac)
 	if err != nil {
@@ -23,8 +21,7 @@ func Wake(mac string) error {
 	}
 	defer conn.Close()
 
-	// Linux refuses sendto on a broadcast address unless SO_BROADCAST is set, and
-	// net.ListenPacket does not set it.
+	// linux refuses sendto to a broadcast address without SO_BROADCAST, and ListenPacket does not set it
 	sc, ok := conn.(syscall.Conn)
 	if !ok {
 		return fmt.Errorf("wol: %T does not expose its socket", conn)
@@ -53,7 +50,6 @@ func Wake(mac string) error {
 	return nil
 }
 
-// Six 0xFF bytes then the target MAC sixteen times, the payload every listener expects.
 func magicPacket(hw net.HardwareAddr) []byte {
 	packet := make([]byte, 0, 102)
 	for range 6 {

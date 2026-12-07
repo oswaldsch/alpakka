@@ -10,8 +10,6 @@ import (
 	"github.com/oswaldsch/alpakka/internal/config"
 )
 
-// Only model/options/keep_alive/profile are inspected, so a large unrelated field like messages
-// must survive byte-for-byte.
 func TestOpenAIBodyPreservesUntouchedFields(t *testing.T) {
 	big := make([]map[string]any, 0, 500)
 	for i := 0; i < 500; i++ {
@@ -147,7 +145,6 @@ func TestKeepAliveFromVariants(t *testing.T) {
 
 func durPtr(d time.Duration) *time.Duration { return &d }
 
-// An unregistered path gets the mux's plain-text 404, a registered one reaches resolve and its JSON error.
 func TestMessagesRoutesReachTheProxy(t *testing.T) {
 	h := testServer(t)
 	for _, path := range []string{"/v1/messages", "/v1/messages/count_tokens"} {

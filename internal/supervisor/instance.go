@@ -34,9 +34,6 @@ type Instance struct {
 	log     *ring
 	notable *ring
 
-	// logMu guards the ring and the followers' channels together, so a
-	// follower's snapshot-and-subscribe and record's write-and-deliver cannot
-	// interleave into a missed or duplicated line.
 	logMu     sync.Mutex
 	followers []chan string
 
@@ -49,8 +46,6 @@ type Instance struct {
 	fit       Fit
 	kvBuf     map[string]float64
 
-	// statMu guards status, so a live query via `alpakka ps` never races a request
-	// that is updating the model's phase or token rate.
 	statMu sync.Mutex
 	status Status
 }
@@ -59,10 +54,9 @@ type Fit struct {
 	OffloadedLayers int
 	TotalLayers     int
 	CPUBufferMiB    float64
-	// The KV cache is resident VRAM that the model's file size does not account for.
-	KVBufferMiB float64
-	VRAMMiB     float64
-	Seen        bool
+	KVBufferMiB     float64
+	VRAMMiB         float64
+	Seen            bool
 }
 
 func (f Fit) OK() bool { return f.Seen && f.OffloadedLayers == f.TotalLayers }
@@ -90,15 +84,12 @@ func (i *Instance) Touch(d time.Duration) {
 
 func (i *Instance) restartKeepAlive() {
 	if i.keep <= 0 {
-		// Ollama treats a non-positive keep-alive as unload when done.
 		i.expiresAt = time.Now()
 		return
 	}
 	i.expiresAt = time.Now().Add(i.keep)
 }
 
-// A held reference stops the evictor and a competing reload from tearing the
-// process down under a streaming response.
 func (i *Instance) acquireIfLive() bool {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -110,8 +101,7 @@ func (i *Instance) acquireIfLive() bool {
 	return true
 }
 
-// The window restarts here rather than at arrival, as ollama does, so a
-// generation longer than keep_alive is not evicted.
+// ollama restarts the keep-alive window at completion, so long generations are not evicted
 func (i *Instance) Release() {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -130,9 +120,6 @@ func (i *Instance) Busy() bool {
 	return i.inflight > 0
 }
 
-// StatusPhase is what alpakka observes the model doing during a request. The
-// transition from prefilling to generating mirrors how llama.cpp works: it evaluates
-// the whole prompt before emitting the first decoded token.
 type StatusPhase int
 
 const (
@@ -152,19 +139,12 @@ func (p StatusPhase) String() string {
 	}
 }
 
-// Status is the model's current activity, as reported by `alpakka ps`: which phase
-// it is in and how fast each phase is running.
 type Status struct {
-	Phase StatusPhase
-	// Tokens per second in each phase. PromptTPS is known only once prefilling
-	// finishes, so it is zero until then; DecodeTPS fills in as tokens are decoded.
+	Phase     StatusPhase
 	PromptTPS float64
 	DecodeTPS float64
 }
 
-// SetStatus records the phase the model is in, and SetMetrics records the measured
-// token rates of the just-finished request. A request in flight is always in one of
-// the busy phases, so idle is only reached once it ends.
 func (i *Instance) SetStatus(phase StatusPhase) {
 	i.statMu.Lock()
 	defer i.statMu.Unlock()
@@ -178,8 +158,6 @@ func (i *Instance) SetMetrics(promptTPS, decodeTPS float64) {
 	i.status.DecodeTPS = decodeTPS
 }
 
-// Status returns the current activity, resolving to idle when nothing is in flight
-// so a query never reports a stale phase after a request ends.
 func (i *Instance) Status() Status {
 	i.statMu.Lock()
 	defer i.statMu.Unlock()
@@ -218,8 +196,6 @@ func (i *Instance) ExpiresAt() time.Time {
 func (i *Instance) expired(now time.Time) bool {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	// A request in flight pins the process, since evicting would truncate the
-	// generation with no error.
 	if i.inflight > 0 {
 		return false
 	}
@@ -242,14 +218,11 @@ func (i *Instance) wait(ctx context.Context) error {
 }
 
 func (i *Instance) record(line string) {
-	// logMu guards both the ring below and the followers' channels, so a
-	// subscriber added in this window cannot miss or double a line.
 	i.logMu.Lock()
 	i.log.add(line)
 	i.observe(line)
 	for _, ch := range i.followers {
-		// Non-blocking: a slow follower must never stall the copier feeding the
-		// model, whose stderr would otherwise back up and hang generation.
+		// a full stderr pipe blocks llama-server, so the follower send must never block
 		select {
 		case ch <- line:
 		default:
@@ -258,11 +231,8 @@ func (i *Instance) record(line string) {
 	i.logMu.Unlock()
 }
 
-// Bounds an unterminated tail so a child writing without newlines cannot grow the buffer forever.
 const maxLine = 1 << 20
 
-// An io.Writer rather than a goroutine over StderrPipe: os/exec closes the pipe
-// when Wait returns, which can swallow the lines explaining a fast crash.
 type stderrWriter struct {
 	inst *Instance
 	buf  bytes.Buffer
@@ -273,7 +243,7 @@ func (w *stderrWriter) Write(p []byte) (int, error) {
 	for {
 		line, err := w.buf.ReadString('\n')
 		if err != nil {
-			// ReadString drained the buffer, so writing the partial line back restores the tail.
+			// bufio's ReadString consumes the partial line on error, so write it back
 			if len(line) > maxLine {
 				w.inst.record(line)
 			} else {
@@ -288,9 +258,7 @@ func (w *stderrWriter) Write(p []byte) (int, error) {
 var (
 	reOffloaded = regexp.MustCompile(`offloaded (\d+)/(\d+) layers to GPU`)
 	reCPUBuffer = regexp.MustCompile(`(?:CPU|CPU_Mapped) model buffer size\s*=\s*([0-9.]+) MiB`)
-	// Unchecked against a real --kv-stream-arena-mib build, so KVBufferMiB may not
-	// mean here what it does otherwise.
-	reKVBuffer = regexp.MustCompile(`(\S+)\s+KV buffer size\s*=\s*([0-9.]+) MiB`)
+	reKVBuffer  = regexp.MustCompile(`(\S+)\s+KV buffer size\s*=\s*([0-9.]+) MiB`)
 )
 
 func (i *Instance) observe(line string) {
@@ -306,11 +274,9 @@ func (i *Instance) observe(line string) {
 		i.notable.add(line)
 	}
 	if m := reKVBuffer.FindStringSubmatch(line); m != nil {
-		// TODO: with no_kv_offload the cache is a "CPU" buffer, which this still
-		// counts as KVBufferMiB and /api/ps size_vram although it is host RAM.
+		// TODO: with no_kv_offload the cache is a "CPU" buffer, which this still counts as KVBufferMiB and /api/ps size_vram although it is host RAM
 		mib, _ := strconv.ParseFloat(m[2], 64)
 		i.mu.Lock()
-		// Keyed by buffer name at its maximum, so repeated fitting passes count the cache once.
 		if i.kvBuf == nil {
 			i.kvBuf = map[string]float64{}
 		}
@@ -328,7 +294,6 @@ func (i *Instance) observe(line string) {
 	if m := reCPUBuffer.FindStringSubmatch(line); m != nil {
 		mib, _ := strconv.ParseFloat(m[1], 64)
 		i.mu.Lock()
-		// Printed once per fitting pass, and the largest describes the loaded model.
 		if mib > i.fit.CPUBufferMiB {
 			i.fit.CPUBufferMiB = mib
 		}
@@ -336,10 +301,9 @@ func (i *Instance) observe(line string) {
 	}
 }
 
-// llama-server prefixes each line with a timestamp and a level letter, like "0.01.563.011 E ...".
+// llama-server prefixes each line with a timestamp and a level letter, like "0.01.563.011 E"
 var reLevel = regexp.MustCompile(`^[0-9.]+ ([A-Z]) `)
 
-// The default log is dominated by per-layer debug output that would bury the cause of a failed load.
 func isNotable(line string) bool {
 	if m := reLevel.FindStringSubmatch(line); m != nil {
 		switch m[1] {
@@ -367,11 +331,9 @@ func (i *Instance) diagnosis() string {
 }
 
 func (i *Instance) reap() {
-	// Wait also waits for the stderr copier, so every line is filed by the time the process is marked dead.
 	err := i.cmd.Wait()
 	i.mu.Lock()
 	i.exited = true
-	// Anything blocked waiting for this instance to go idle never will.
 	i.idle.Broadcast()
 	i.mu.Unlock()
 	i.closeFollowers()
@@ -417,7 +379,6 @@ func (i *Instance) probe(timeout time.Duration, logf Logf) {
 	}
 
 	fit := i.Fit()
-	// Weights on the CPU pass the fit check only when put there on purpose, so say how much landed there.
 	cpu := ""
 	if fit.CPUBufferMiB > 0 {
 		cpu = fmt.Sprintf(", %.0f MiB weights on CPU", fit.CPUBufferMiB)
@@ -438,7 +399,6 @@ func parseVRAMKiB(s string) uint64 {
 	return total
 }
 
-// A configured cap fails closed if no allocation can be measured.
 func (i *Instance) checkVRAMCap() error {
 	if i.rt.GPUVRAMCapMiB <= 0 {
 		return nil
@@ -468,13 +428,11 @@ func (i *Instance) checkVRAMCap() error {
 	return nil
 }
 
-// A partial spill is a silent five-fold decode slowdown that looks like a
-// regression, so fail loudly.
+// a partial CPU spill cuts decode speed about five-fold with no error
 func (i *Instance) checkFit() error {
 	fit := i.Fit()
 	if !fit.Seen {
-		// An unverifiable load fails rather than passes, else the guarantee becomes a
-		// no-op the first time llama.cpp rewords the line.
+		// llama.cpp rewords its log lines between builds, so a missing offload line must fail
 		return fmt.Errorf(
 			"%s: llama-server never reported its layer offload, so alpakka cannot tell "+
 				"whether the model fits on the GPU and will not serve it. "+
@@ -503,8 +461,7 @@ func (i *Instance) stop() {
 		if err != nil {
 			pgid = i.cmd.Process.Pid
 		}
-		// Signal the whole group: a surviving grandchild would keep the port and VRAM
-		// and break the next load confusingly.
+		// llama-server children inherit the port and VRAM, so signal the whole process group
 		_ = syscall.Kill(-pgid, syscall.SIGTERM)
 
 		done := make(chan struct{})
@@ -527,18 +484,12 @@ func (i *Instance) stop() {
 
 func (i *Instance) Log(n int) string { return i.log.tail(n) }
 
-// Subscribe hands over every line recorded after this call, starting with the
-// last n the ring still holds, so a follower reads the current tail and then
-// each new line with no gap and no double. The channel closes when the instance
-// exits.
 func (i *Instance) Subscribe(n int) (tail []string, lines <-chan string, unsubscribe func()) {
 	i.logMu.Lock()
 	defer i.logMu.Unlock()
 
 	ch := make(chan string, 128)
 	i.followers = append(i.followers, ch)
-	// Read the tail under logMu, the same lock record delivers through, so no
-	// line recorded now is both in tail and on the channel.
 	if joined := i.log.tail(n); joined != "" {
 		tail = strings.Split(joined, "\n")
 	}
@@ -556,8 +507,6 @@ func (i *Instance) Subscribe(n int) (tail []string, lines <-chan string, unsubsc
 	return tail, ch, unsubscribe
 }
 
-// Closes every follower channel once the instance is gone, so a stream ends
-// rather than hanging when the server it followed exits.
 func (i *Instance) closeFollowers() {
 	i.logMu.Lock()
 	followers := i.followers

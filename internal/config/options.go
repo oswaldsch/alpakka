@@ -5,8 +5,6 @@ import (
 	"reflect"
 )
 
-// alpakka's own settings ride in the same options object. Ollama ignores
-// unknown keys, so a request carrying spec_type stays valid against both servers.
 func Apply(p Profile, opts map[string]any) (Profile, error) {
 	if len(opts) == 0 {
 		return p, nil
@@ -17,7 +15,6 @@ func Apply(p Profile, opts map[string]any) (Profile, error) {
 	for k, v := range opts {
 		i, ok := optionFields[k]
 		if !ok {
-			// Ignored, as ollama ignores ours.
 			continue
 		}
 		if err := setOption(fields.Field(i).Addr().Interface(), k, v); err != nil {
@@ -64,7 +61,6 @@ func setOption(dst any, key string, v any) error {
 	panic(fmt.Sprintf("config: option %q has no setter for %T", key, dst))
 }
 
-// JSON numbers decode as float64.
 func setInt(dst **int, key string, v any) error {
 	switch n := v.(type) {
 	case float64:

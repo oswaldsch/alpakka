@@ -24,7 +24,7 @@ func TestResolveThinking(t *testing.T) {
 		{"", "collapsed", false, true, false},
 		{"", "stream", false, false, false},
 		{"", "hide", true, true, false},
-		{"stream", "stream", true, true, false}, // -thinking wins over -hide-thinking
+		{"stream", "stream", true, true, false},
 		{"hide", "hide", false, false, false},
 		{"collapsed", "collapsed", false, false, false},
 		{"nope", "", false, true, true},
@@ -40,7 +40,7 @@ func TestResolveThinking(t *testing.T) {
 func TestSpinnerDrawsAndSettlesOnce(t *testing.T) {
 	var buf bytes.Buffer
 	sp := newSpinner(&buf)
-	sp.interval = time.Hour // the test drives draw by hand
+	sp.interval = time.Hour
 	sp.start("thinking…")
 	sp.draw(0, 12*time.Second)
 	sp.draw(1, 12*time.Second)
@@ -51,7 +51,7 @@ func TestSpinnerDrawsAndSettlesOnce(t *testing.T) {
 	sp.settle()
 	want += "\r\x1b[2K"
 	sp.settle()
-	sp.draw(2, time.Second) // quiet after settle
+	sp.draw(2, time.Second)
 	if buf.String() != want {
 		t.Errorf("after settle = %q, want %q", buf.String(), want)
 	}
@@ -95,7 +95,6 @@ func TestChatTurnCollapsesThinking(t *testing.T) {
 	if out.String() != "hi\n" {
 		t.Errorf("stdout = %q, want only the answer", out.String())
 	}
-	// The reasoning is not streamed; it is one dimmed summary line with a link to the full text.
 	if !strings.Contains(meta.String(), "\x1b[2m· thinking · ") || !strings.Contains(meta.String(), "read") {
 		t.Errorf("meta = %q", meta.String())
 	}
@@ -119,7 +118,6 @@ func TestChatTurnCollapsesThinking(t *testing.T) {
 	}
 }
 
-// linkIn pulls the URI out of an OSC 8 link in s.
 func linkIn(s string) (string, bool) {
 	i := strings.Index(s, "\x1b]8;;")
 	if i < 0 {
@@ -129,7 +127,6 @@ func linkIn(s string) (string, bool) {
 	return s[i+7 : i+j], true
 }
 
-// A model that reasons and answers nothing still gets its summary line.
 func TestChatTurnCollapsesThinkingOnlyAnswer(t *testing.T) {
 	host := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/ps" {

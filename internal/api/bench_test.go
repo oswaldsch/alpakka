@@ -54,13 +54,11 @@ func TestBenchIsNotOnTheOllamaOrOpenAISurface(t *testing.T) {
 	}
 }
 
-// The word count only estimates tokens, but a prompt asked for in the thousands must not come back in the tens.
 func TestFillerPromptLengthAndVariation(t *testing.T) {
 	a := fillerPrompt(2000, 0)
 	if got := len(strings.Fields(a)); got != 2000 {
 		t.Errorf("words = %d, want 2000", got)
 	}
-	// Each run gets its own prompt so llama.cpp cannot answer the second prefill from the first run's cache.
 	if b := fillerPrompt(2000, 1); a == b {
 		t.Error("two runs were given the same prompt")
 	}
@@ -74,7 +72,6 @@ func TestAggregatePoolsRunsRatherThanAveragingRates(t *testing.T) {
 	if got.PromptTokens != 1000 || got.PromptTPS != 1000 {
 		t.Errorf("prompt = %d tokens at %v tok/s, want 1000 at 1000", got.PromptTokens, got.PromptTPS)
 	}
-	// Averaging the two rates would give 32.5, pooling gives the real 50.
 	if got.PredictTPS != 50 {
 		t.Errorf("predict_tps = %v, want 50", got.PredictTPS)
 	}

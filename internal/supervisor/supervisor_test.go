@@ -15,8 +15,6 @@ import (
 	"github.com/oswaldsch/alpakka/internal/store"
 )
 
-// Runs against the installed alpakka's own llama.cpp build and model roots,
-// or ALPAKKA_LLAMA_LIB_DIR and ALPAKKA_LLAMA_BACKEND when set.
 func localConfig(t *testing.T) config.Config {
 	t.Helper()
 	cfg, err := config.Load(config.DefaultPath())
@@ -80,8 +78,8 @@ func TestArgsCarriesTheSettingsOllamaCannotExpress(t *testing.T) {
 		"--spec-draft-n-max 2",
 		"-c 65536",
 		"--cache-type-k q4_0",
-		"--jinja",   // reasoning_effort depends on the jinja path
-		"--fit off", // no silent downgrade
+		"--jinja",
+		"--fit off",
 		"--mmproj /proj",
 	} {
 		if !strings.Contains(got, want) {
@@ -134,7 +132,6 @@ func TestEnsureLoadsAndServes(t *testing.T) {
 		t.Fatalf("Ensure: %v", err)
 	}
 
-	// The fit check needs llama-server to print the offload line at the supervisor's verbosity.
 	fit := inst.Fit()
 	if !fit.Seen {
 		t.Errorf("no offload line seen at -lv %s; the fit check would be blind.\n%s",
@@ -155,7 +152,6 @@ func TestEnsureLoadsAndServes(t *testing.T) {
 	}
 	again.Release()
 
-	// Give the reference back, since the reload must wait for the instance to be idle.
 	inst.Release()
 
 	rt2 := config.Profile{NumCtx: intptr(2048)}.Runtime(m.Name, m.ModelPath, "", false)
@@ -171,7 +167,6 @@ func TestEnsureLoadsAndServes(t *testing.T) {
 		t.Errorf("reloaded with num_ctx = %d", inst2.Runtime().NumCtx)
 	}
 
-	// Trap: a kill that hits a wrapper leaves the real server holding the port and VRAM.
 	if alive(pid) {
 		t.Errorf("process %d survived the reload", pid)
 	}
@@ -205,8 +200,7 @@ func alive(pid int) bool {
 	if err != nil {
 		return false
 	}
-	// /proc/<pid>/stat is pid, (comm), state. comm can contain spaces, so the
-	// state is read after the closing parenthesis.
+	// /proc/<pid>/stat wraps comm in parens and comm can contain spaces, so parse after the last paren
 	i := strings.LastIndex(string(b), ")")
 	if i < 0 {
 		return false
@@ -224,7 +218,6 @@ func TestArgsAsksForEmbeddingsOnlyForEmbeddingModels(t *testing.T) {
 	if strings.Contains(chat, "--embeddings") {
 		t.Errorf("a chat model was started for embeddings: %s", chat)
 	}
-	// Without this llama-server rejects /v1/embeddings, so /api/embed could never work.
 	embed := strings.Join(Args(config.Profile{}.Runtime("m", "/blob", "", true), 1), " ")
 	if !strings.Contains(embed, "--embeddings") {
 		t.Errorf("an embedding model was started without --embeddings: %s", embed)
@@ -249,7 +242,6 @@ func TestBusyInstanceIsNotEvicted(t *testing.T) {
 		t.Error("an instance with a request in flight was evictable")
 	}
 
-	// Releasing restarts the window from completion, the way ollama does.
 	i.Touch(time.Minute)
 	i.Release()
 	if i.expired(time.Now()) {
@@ -362,8 +354,6 @@ func TestParseVRAMKiBSumsDRMClients(t *testing.T) {
 	}
 }
 
-// llama.cpp's OpenAI embedding endpoint rejects pooling "none", the causal
-// default, so the flag has to reach the command line.
 func TestArgsCarriesPooling(t *testing.T) {
 	rt := config.Profile{Pooling: strptr("last")}.Runtime("m", "/blob", "", true)
 	got := strings.Join(Args(rt, 1), " ")
@@ -430,7 +420,6 @@ func TestArgsCarriesMoEExpertCacheOnlyWhenEnabled(t *testing.T) {
 		t.Errorf("args missing --moe-expert-cache-inserts 2: %s", got)
 	}
 
-	// Inserts alone tunes a cache that is not running, so it stays off the line.
 	inserts := config.Profile{MoEExpertCacheInserts: intptr(2)}.Runtime("m", "/blob", "", false)
 	if got := strings.Join(Args(inserts, 1), " "); strings.Contains(got, "--moe-expert-cache") {
 		t.Errorf("expert cache flags passed with the cache disabled: %s", got)
@@ -605,8 +594,6 @@ func readyInstance(model string) *Instance {
 	return i
 }
 
-// A follower reads the current tail and then every line recorded after it
-// subscribed, with no gap, no double, and nothing leaking to a later follower.
 func TestSubscribeDeliversTheTailThenNewLines(t *testing.T) {
 	i := &Instance{
 		rt:      config.Runtime{Model: "qwen"},
@@ -631,7 +618,6 @@ func TestSubscribeDeliversTheTailThenNewLines(t *testing.T) {
 		t.Fatalf("new line = %q, %v; want \"four\", true", got, ok)
 	}
 
-	// A second follower subscribes after "four", so it must not see it.
 	_, lines2, cancel2 := i.Subscribe(2)
 	defer cancel2()
 	i.record("five")
@@ -640,8 +626,6 @@ func TestSubscribeDeliversTheTailThenNewLines(t *testing.T) {
 	}
 }
 
-// The follower's channel closes when the instance exits, so the stream ends
-// rather than hanging.
 func TestSubscribeClosesWhenTheInstanceExits(t *testing.T) {
 	i := &Instance{
 		rt:      config.Runtime{Model: "qwen"},
@@ -668,7 +652,6 @@ func TestWaitLastReturnsTheLastInstance(t *testing.T) {
 	}
 }
 
-// A follow that starts before any server waits for the first instance to appear.
 func TestWaitLastWaitsForTheFirstInstance(t *testing.T) {
 	s := New(config.Llama{}, nil, nil)
 

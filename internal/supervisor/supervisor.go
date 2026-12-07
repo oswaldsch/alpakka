@@ -1,4 +1,3 @@
-// Package supervisor owns the llama-server child process, at most one at a time.
 package supervisor
 
 import (
@@ -21,19 +20,14 @@ type Logf func(format string, args ...any)
 
 type Supervisor struct {
 	llama config.Llama
-	// An endpoint absent here is assumed already running, as before Wake-on-LAN existed.
-	wol  map[string]string
-	logf Logf
+	wol   map[string]string
+	logf  Logf
 
-	// Thirteen gigabytes off a cold page cache takes tens of seconds, so this is generous.
 	LoadTimeout time.Duration
 
-	mu  sync.Mutex
-	cur *Instance
-	// Kept after cur is torn down, so the log of a failed or evicted load can still be read.
-	last *Instance
-	// A --follow that started before any server exists waits on one of these to
-	// be signalled when the first instance starts.
+	mu      sync.Mutex
+	cur     *Instance
+	last    *Instance
 	waiters []chan *Instance
 }
 
@@ -46,8 +40,6 @@ func New(llama config.Llama, wolMACs map[string]string, logf Logf) *Supervisor {
 	return &Supervisor{llama: llama, wol: wolMACs, logf: logf, LoadTimeout: 5 * time.Minute}
 }
 
-// Concurrent callers wanting the same runtime share one load. The returned
-// instance holds a reference the caller must Release.
 func (s *Supervisor) Ensure(ctx context.Context, rt config.Runtime) (*Instance, error) {
 	for {
 		s.mu.Lock()
@@ -61,14 +53,11 @@ func (s *Supervisor) Ensure(ctx context.Context, rt config.Runtime) (*Instance, 
 			if cur.acquireIfLive() {
 				return cur, nil
 			}
-			// It exited between becoming ready and being claimed, so start over.
 			continue
 		}
 
 		if cur != nil {
 			s.mu.Unlock()
-			// Reload rather than serve with the previous process's settings, but not while
-			// it is streaming, since killing it truncates the answer with no error.
 			if cur.Busy() {
 				s.logf("%s is busy; waiting for it to finish before reloading", cur.rt.Model)
 			}
@@ -112,8 +101,6 @@ func (s *Supervisor) Ensure(ctx context.Context, rt config.Runtime) (*Instance, 
 	}
 }
 
-// Returns nil rather than loading when the resident instance serves a different model or mode,
-// so the caller can fall back to Ensure.
 func (s *Supervisor) AcquireIfModel(ctx context.Context, model string, embedding bool) *Instance {
 	cur := s.Current()
 	if cur == nil || cur.rt.Model != model || cur.rt.Embedding != embedding {
@@ -143,15 +130,12 @@ func (s *Supervisor) Stop() {
 	}
 }
 
-// Last is the most recently started instance, whether or not it is still running.
 func (s *Supervisor) Last() *Instance {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.last
 }
 
-// WaitLast returns the last instance, blocking until one starts if none exists
-// yet. A context that is canceled before any instance returns nil.
 func (s *Supervisor) WaitLast(ctx context.Context) *Instance {
 	s.mu.Lock()
 	if inst := s.last; inst != nil {
@@ -160,7 +144,6 @@ func (s *Supervisor) WaitLast(ctx context.Context) *Instance {
 	}
 	ch := make(chan *Instance, 1)
 	s.waiters = append(s.waiters, ch)
-	// The instance may have started between the read and the append.
 	if inst := s.last; inst != nil {
 		s.mu.Unlock()
 		return inst
@@ -175,7 +158,6 @@ func (s *Supervisor) WaitLast(ctx context.Context) *Instance {
 	}
 }
 
-// notifyStarted wakes every follower waiting for the first instance to appear.
 func (s *Supervisor) notifyStarted(inst *Instance) {
 	s.mu.Lock()
 	waiters := s.waiters
@@ -186,10 +168,6 @@ func (s *Supervisor) notifyStarted(inst *Instance) {
 	}
 }
 
-// Unload stops the resident process ahead of its keep-alive and returns the model it
-// served. An empty model means whatever is resident, and nothing resident is not an
-// error then. Like a reload, it waits for responses still streaming rather than cut them
-// off, unless force is set.
 func (s *Supervisor) Unload(ctx context.Context, model string, force bool) (string, error) {
 	for {
 		cur := s.Current()
@@ -200,7 +178,6 @@ func (s *Supervisor) Unload(ctx context.Context, model string, force bool) (stri
 			return "", fmt.Errorf("%s: %w", model, ErrNotLoaded)
 		}
 		if !force {
-			// A load still in progress has a caller waiting on it, which gets its answer first.
 			_ = cur.wait(ctx)
 			if err := cur.waitIdle(ctx); err != nil {
 				return "", err
@@ -219,7 +196,6 @@ func (s *Supervisor) Unload(ctx context.Context, model string, force bool) (stri
 			s.mu.Unlock()
 			return cur.rt.Model, nil
 		}
-		// Replaced, or picked up another request, since it went idle.
 		s.mu.Unlock()
 	}
 }
@@ -276,14 +252,13 @@ func (s *Supervisor) start(rt config.Runtime) (*Instance, error) {
 	inst.idle = sync.NewCond(&inst.mu)
 
 	args := Args(rt, port)
-	// No shell: a wrapper process would absorb the kill and leave the real server
-	// holding the port and the card.
+	// a shell wrapper absorbs the kill and leaves llama-server holding the port and VRAM
 	cmd := exec.Command(llama.Binary(), args...)
-	// ggml resolves libggml-hip.so from the executable and working directories,
-	// otherwise the server silently runs on CPU.
+	// ggml finds libggml-hip.so via the working dir, else llama-server silently falls back to CPU
 	cmd.Dir = llama.BackendDir()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 
+	// os/exec closes StderrPipe on Wait and can drop the lines explaining a fast crash
 	cmd.Stderr = &stderrWriter{inst: inst}
 	cmd.Stdout = nil
 
@@ -294,8 +269,7 @@ func (s *Supervisor) start(rt config.Runtime) (*Instance, error) {
 	inst.cmd = cmd
 
 	if rt.RPCServers != "" {
-		// The RPC node stays reachable only while this machine's network does, so a
-		// suspend would silently stall its requests.
+		// a suspended machine silently stalls llama.cpp RPC requests, so hold a sleep inhibitor
 		inh, err := startInhibitor(rt.Model)
 		if err != nil {
 			s.logf("starting sleep inhibitor for %s: %v", rt.Model, err)
@@ -310,8 +284,6 @@ func (s *Supervisor) start(rt config.Runtime) (*Instance, error) {
 	return inst, nil
 }
 
-// Does not wait for a node to boot, since llama-server's connection failure
-// already explains that.
 func (s *Supervisor) wakeRPCNodes(addrs string) {
 	for _, addr := range strings.Split(addrs, ",") {
 		mac, ok := s.wol[addr]
@@ -326,7 +298,6 @@ func (s *Supervisor) wakeRPCNodes(addrs string) {
 	}
 }
 
-// The gap before llama-server binds is small, and a collision fails the start immediately.
 func freePort() (int, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -428,5 +399,4 @@ func describeChange(old, new config.Runtime) string {
 	return out
 }
 
-// Readiness probes only, generation uses its own client with no timeout.
 var httpClient = &http.Client{Timeout: 2 * time.Second}

@@ -41,8 +41,6 @@ func (p *Plan) Targets(root string, withProjector bool) []Target {
 	return out
 }
 
-// An existing tag is left alone unless force is set, since asking for a model that is
-// already there is a common mistake that would cost the whole download.
 func (c *Client) Pull(ctx context.Context, plan *Plan, root string, withProjector, force bool) error {
 	targets := plan.Targets(root, withProjector)
 

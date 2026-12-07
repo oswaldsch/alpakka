@@ -1,4 +1,3 @@
-// Package hub pulls GGUF models from HuggingFace into alpakka's model store.
 package hub
 
 import (
@@ -6,8 +5,6 @@ import (
 	"strings"
 )
 
-// Either File names one exact file or Quant selects by quantization. Both empty
-// means the repo must hold exactly one model.
 type Ref struct {
 	Repo     string
 	Revision string
@@ -17,7 +14,6 @@ type Ref struct {
 
 const defaultRevision = "main"
 
-// Accepts huggingface.co blob and resolve URLs as copied from a browser, plus hf.co/<repo>/<quant> and <repo>:<quant>.
 func ParseRef(s string) (Ref, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -67,7 +63,6 @@ func ParseRef(s string) (Ref, error) {
 	return ref, nil
 }
 
-// So "UD-IQ3_XXS", "IQ3_XXS" and "iq3-xxs" all select one model.
 func normalizeQuant(s string) string {
 	s = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), ".gguf")
 	s = strings.ReplaceAll(s, "_", "-")

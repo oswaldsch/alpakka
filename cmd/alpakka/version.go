@@ -48,7 +48,7 @@ func version(args []string) error {
 		fmt.Printf("%-14s%s\n", "", line)
 	}
 
-	// Some builds exit non-zero after printing --help, so the text is what counts.
+	// some llama-server builds exit non-zero after --help, so judge by the output text
 	help, _ := llamaOutput(cfg.Llama, "--help")
 	if strings.TrimSpace(help) == "" {
 		return fmt.Errorf("llama-server printed nothing for --help")
@@ -75,7 +75,6 @@ func buildVersion(info *debug.BuildInfo, ok bool) string {
 	if len(rev) > 12 {
 		rev = rev[:12]
 	}
-	// Go stamps a pseudo-version that already names the commit and a dirty tree.
 	if rev == "" || strings.Contains(v, rev) {
 		return v
 	}
@@ -85,7 +84,6 @@ func buildVersion(info *debug.BuildInfo, ok bool) string {
 	return fmt.Sprintf("%s (%s)", v, rev)
 }
 
-// Run from the backend directory, as the supervisor does, so ggml finds the same libraries.
 func llamaOutput(llama config.Llama, arg string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -99,14 +97,11 @@ type feature struct {
 	flag     string
 	present  bool
 	required bool
-	// What goes missing without it.
-	unlocks string
+	unlocks  string
 }
 
 var flashAttnModes = regexp.MustCompile(`--flash-attn.*\b(on|off|auto)\b`)
 
-// The same checks setup.sh makes: alpakka passes the required flags on every load, so a
-// build without them rejects every request, while the rest only gate one option each.
 func llamaFeatures(help string) []feature {
 	has := func(flag string) bool { return strings.Contains(help, flag) }
 	var out []feature
