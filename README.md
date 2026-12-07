@@ -37,6 +37,16 @@ alpakka is not a fork of ollama. It reads GGUF files from a directory, supervise
 one `llama-server` process and translates between ollama's wire format and
 llama.cpp's.
 
+## Why not llama-swap or llama-server's router mode
+
+Both run `llama-server` for you and switch between models, and both are good at
+it. They speak the OpenAI API, not ollama's, so clients that only know ollama
+(editor plugins with just an ollama provider, scripts using the ollama library,
+anything calling `/api/chat` or `/api/pull`) can't use them. If everything you
+run speaks OpenAI and you're happy writing a command line per model, use
+llama-swap. alpakka is for keeping your ollama clients and getting llama.cpp's
+speed and settings behind them.
+
 ## Quick start
 
 You need Linux and a recent `llama-server` from
