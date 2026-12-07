@@ -12,16 +12,21 @@ your models on `llama-server` with the settings ollama doesn't expose: MTP
 speculative decoding, reasoning effort per request, explicit KV cache types and
 a load that refuses to silently spill onto the CPU.
 
-Decode speed on a Radeon RX 9060 XT 16 GB, ROCm 7.2.4, Ryzen 7 5700X:
+Decode speed of qwen3.8-27b IQ4_XS on a Radeon RX 9060 XT 16 GB, 32k context,
+Ryzen 7 5700X:
 
 | server | code | prose |
 |---|---|---|
-| ollama, 32k context | 15.3 (718 MiB spilled to CPU) | |
-| llama-server by hand, MTP n=2 | 29.44 | 26.57 |
-| **alpakka, same settings** | **29.28** | **26.43** |
+| ollama 0.40.21, defaults (0.7 GiB spilled to CPU) | 17.5 | 17.8 |
+| ollama, flash attention, q4_0 KV cache | 18.9 | 18.9 |
+| alpakka, no MTP | 19.7 | 19.7 |
+| llama-server by hand, MTP n=2 | 39.3 | 33.7 |
+| **alpakka, MTP n=2** | **38.6** | **34.2** |
 
-Tokens per second, greedy, 300 tokens. alpakka costs about half a percent
-compared to running llama-server yourself and roughly doubles ollama on this card.
+Tokens per second, 300 tokens, mean of 3 runs. llama.cpp is upstream `a97b3799`
+on Vulkan, ollama runs on ROCm 7.2. alpakka's overhead over running llama-server
+yourself is within run-to-run noise, and MTP makes it about twice as fast as
+ollama on code.
 
 Two things make the difference, and ollama has no flag, environment variable or
 Modelfile parameter for either:
