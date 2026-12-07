@@ -710,3 +710,15 @@ func TestArgsFitTargetAndDraftModel(t *testing.T) {
 		t.Errorf("reload reason does not name both settings: %s", why)
 	}
 }
+
+func TestArgsAppendsExtraArgsLast(t *testing.T) {
+	rt := config.Profile{ExtraArgs: []string{"--spec-draft-head-rows", "65536", "--foo=a,b"}}.Runtime("m", "/blob", "", false)
+	args := Args(rt, 1)
+	tail := strings.Join(args[len(args)-3:], " ")
+	if tail != "--spec-draft-head-rows 65536 --foo=a,b" {
+		t.Errorf("args end with %q, want the extra args in order", tail)
+	}
+	if got := describeChange(config.Profile{}.Runtime("m", "/blob", "", false), rt); !strings.Contains(got, "extra_args") {
+		t.Errorf("reload reason does not mention extra_args: %s", got)
+	}
+}

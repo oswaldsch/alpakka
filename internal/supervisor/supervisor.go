@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -323,6 +324,10 @@ func describeChange(old, new config.Runtime) string {
 	if old.OverrideTensor != new.OverrideTensor {
 		diffs = append(diffs, fmt.Sprintf("override_tensor %q -> %q",
 			old.OverrideTensor, new.OverrideTensor))
+	}
+	if old.ExtraArgs != new.ExtraArgs {
+		diffs = append(diffs, fmt.Sprintf("extra_args %q -> %q",
+			strings.ReplaceAll(old.ExtraArgs, "\n", " "), strings.ReplaceAll(new.ExtraArgs, "\n", " ")))
 	}
 	if old.RPCServers != new.RPCServers {
 		diffs = append(diffs, fmt.Sprintf("rpc_servers %q -> %q",

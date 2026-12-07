@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/oswaldsch/alpakka/internal/config"
 )
@@ -116,6 +117,10 @@ func Args(rt config.Runtime, port int) []string {
 		args = append(args, "--mmproj", rt.ProjectorPath)
 	} else {
 		args = append(args, "--no-mmproj")
+	}
+
+	if rt.ExtraArgs != "" {
+		args = append(args, strings.Split(rt.ExtraArgs, "\n")...)
 	}
 
 	return args

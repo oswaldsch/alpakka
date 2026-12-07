@@ -48,3 +48,7 @@ projector = false
 # split_mode = "layer"   # none, layer, row or tensor
 # main_gpu = 0
 # no_kv_offload = true   # KV cache in host RAM, much slower decode
+
+# Raw flags appended to the llama-server command line, for builds with flags
+# alpakka has no option for. Config only, never taken from a request.
+# extra_args = ["--spec-draft-head-rows", "65536"]

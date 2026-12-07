@@ -455,3 +455,20 @@ func TestModelProfileEffortTypoFailsAtLoad(t *testing.T) {
 		t.Fatalf("high is a Qwen4 effort and must load: %v", err)
 	}
 }
+
+func TestExtraArgsComeOnlyFromConfig(t *testing.T) {
+	cfg, err := Load(write(t, "[defaults]\nextra_args = [\"--foo\", \"1\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Defaults.Runtime("m", "/blob", "", false).ExtraArgs; got != "--foo\n1" {
+		t.Errorf("ExtraArgs = %q", got)
+	}
+	p, _ := Apply(Profile{}, map[string]any{"extra_args": []any{"--bar"}})
+	if p.ExtraArgs != nil {
+		t.Errorf("a request set extra_args to %v", p.ExtraArgs)
+	}
+	if _, err := Load(write(t, "[defaults]\nextra_args = [\"a\\nb\"]\n")); err == nil {
+		t.Error("expected an extra arg with a newline to be rejected")
+	}
+}

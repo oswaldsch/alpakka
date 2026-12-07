@@ -103,6 +103,7 @@ type Profile struct {
 	NoKVOffload         *bool      `toml:"no_kv_offload"`
 	Embeddings          *bool      `toml:"embeddings"`
 	Pooling             *string    `toml:"pooling"`
+	ExtraArgs           []string   `toml:"extra_args" option:"-"`
 
 	ReasoningEffort *string  `toml:"reasoning_effort"`
 	Temperature     *float32 `toml:"temperature"`
@@ -309,6 +310,11 @@ func (c Config) Validate() error {
 }
 
 func (p Profile) Validate() error {
+	for _, a := range p.ExtraArgs {
+		if strings.Contains(a, "\n") {
+			return fmt.Errorf("extra_args %q: must not contain a newline", a)
+		}
+	}
 	if p.ReasoningEffort != nil && !anyFamilyAccepts(*p.ReasoningEffort) {
 		return fmt.Errorf("reasoning_effort %q: no model family accepts it", *p.ReasoningEffort)
 	}
@@ -416,6 +422,7 @@ type Runtime struct {
 	NoKVOffload         bool   `json:"no_kv_offload"`
 	Embedding           bool   `json:"embeddings"`
 	Pooling             string `json:"pooling"`
+	ExtraArgs           string `json:"extra_args"`
 }
 
 func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool) Runtime {
@@ -454,6 +461,7 @@ func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool)
 		NoKVOffload:         deref(p.NoKVOffload, false),
 		Embedding:           embedding,
 		Pooling:             deref(p.Pooling, ""),
+		ExtraArgs:           strings.Join(p.ExtraArgs, "\n"),
 	}
 	if p.Embeddings != nil {
 		rt.Embedding = *p.Embeddings
