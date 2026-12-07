@@ -23,23 +23,19 @@ Decode speed on a Radeon RX 9060 XT 16 GB, ROCm 7.2.4, Ryzen 7 5700X:
 Tokens per second, greedy, 300 tokens. alpakka costs about half a percent
 compared to running llama-server yourself and roughly doubles ollama on this card.
 
-## Why
-
-Two of the biggest wins in llama.cpp can't be reached through ollama. There is no
-flag, environment variable or Modelfile parameter for either.
+Two things make the difference, and ollama has no flag, environment variable or
+Modelfile parameter for either:
 
 - **Speculative decoding with the model's own MTP head.** Many recent GGUFs ship
   a multi-token prediction head that llama.cpp can use as a built-in draft model.
-  Decode is bound by memory bandwidth, and speculative decoding is the one lever
-  that gets past that, because it verifies several tokens per pass over the
-  weights.
-- **`chat_template_kwargs`.** Dropping a model's reasoning effort from `xhigh` to
-  `low` took one coding request from 62 s to 18 s. In alpakka it's a request
-  option, with no reload.
+  Decode is bound by memory bandwidth, and this verifies several tokens per pass
+  over the weights.
+- **Reasoning effort per request.** Dropping a model's reasoning effort from
+  `xhigh` to `low` took one coding request from 62 s to 18 s, with no reload.
 
 alpakka is not a fork of ollama. It reads GGUF files from a directory, supervises
-one `llama-server` process and translates ollama's wire format to llama.cpp's
-and back.
+one `llama-server` process and translates between ollama's wire format and
+llama.cpp's.
 
 ## Quick start
 
@@ -117,144 +113,38 @@ into one line on a terminal.
 
 `~/.config/alpakka/config.toml`. Config keys use the same names as ollama's
 request `options`, so anything you can set per request you can also set as a
-default or per model.
+default or per model:
 
 ```toml
-[server]
-listen = "127.0.0.1:11435"
-
-[store]
-roots = ["~/models"]             # searched in order, pull writes to the first
-
 [llama]
 lib_dir = "/opt/llama.cpp/bin"   # directory holding llama-server
-backend = "."                    # ggml backend subdirectory, e.g. "vulkan"
 
 [defaults]
 num_ctx = 32768
 cache_type_k = "q8_0"
 cache_type_v = "q8_0"
-keep_alive = "5m"
 
 [models."qwen3.8-27b:q3-k-xl"]
 spec_type = "draft-mtp"
 spec_draft_n_max = 2
 reasoning_effort = "low"
-projector = false
 ```
 
-Settings stack in this order, last wins: built-in defaults, `[defaults]`,
-`[models."name"]`, the request's `options`. `config.example.toml` documents every
-key.
+Sampling options and `reasoning_effort` apply per request. Options like
+`num_ctx` or `spec_type` restart llama-server, and only once the answer in
+progress has finished. Running a patched llama.cpp? `extra_args` passes its
+flags through.
 
-### Options
+**The load either fits or fails.** alpakka turns off llama.cpp's automatic
+fitting and refuses any load that leaves layers on the CPU, because a partial
+spill shows up as a five-fold slowdown instead of an error. You get llama.cpp's
+out-of-memory message instead, and can opt out per model.
 
-**Per request, no reload:** `reasoning_effort` (`low`, `medium`, `xhigh`),
-`temperature`, `top_k`, `top_p`, `min_p`, `typical_p`, `repeat_penalty`,
-`repeat_last_n`, `presence_penalty`, `frequency_penalty`, `mirostat`,
-`mirostat_tau`, `mirostat_eta`, `seed`, `num_predict`, `num_keep`, `stop`.
+`POST /alpakka/bench` measures prefill and decode for any set of options, so you
+can compare settings without touching the config.
 
-**Per process, reloads llama-server:** `num_ctx`, `cache_type_k`,
-`cache_type_v`, `cache_type_k_draft`, `cache_type_v_draft`, `num_batch`,
-`num_ubatch`, `load_mode`, `spec_type`, `spec_draft_n_max`, `spec_draft_n_min`,
-`spec_draft_n_ubatch`, `spec_draft_sampling`, `fit_target`, `num_gpu`,
-`allow_partial_offload`, `gpu_vram_cap_mib`, `flash_attn`, `backend`,
-`projector`, `embeddings`, `pooling`, `num_cpu_moe`, `override_tensor`,
-`rpc_servers`, `device`, `tensor_split`, `split_mode`, `main_gpu`,
-`no_kv_offload`.
-
-**Config file only, reloads llama-server:** `spec_draft_model`, `parallel`,
-`extra_args`.
-
-Ollama ignores option keys it doesn't know, so requests carrying these still work
-against ollama.
-
-A reload waits for any answer still streaming from the old process to finish. It
-never cuts one off, and a long generation is never evicted by `keep_alive` while
-it runs.
-
-`reasoning_effort` only accepts `low`, `medium` and `xhigh`, because Qwen
-templates quietly turn `high` into `xhigh`. Ollama's `think: "high"` is mapped to
-`xhigh`.
-
-### Patched llama.cpp builds
-
-Running a llama.cpp fork or a build with unmerged PRs? Pass its flags with
-`extra_args`. They're appended to the llama-server command line as given, and
-alpakka doesn't check them, so they can undo its other guarantees.
-
-```toml
-[models."qwen3.8-27b:q3-k-xl"]
-extra_args = ["--spec-draft-head-rows", "65536"]
-```
-
-## The load either fits or fails
-
-alpakka passes `--fit off`, so llama.cpp can't quietly shrink the context or
-move layers to the CPU to make a model fit. After every load it checks that every
-layer landed on the GPU. If one didn't, the load fails with llama.cpp's own
-reason:
-
-```
-llama-server exited during load:
-E llama_init_from_model: failed to initialize the context: failed to allocate buffer for kv cache
-```
-
-A partial CPU spill is never served, because it shows up as a five-fold slowdown
-instead of an error. The check fails closed: if a llama.cpp build stops printing
-the offload line, loads are refused instead of passed.
-
-To opt out for one profile, set `allow_partial_offload = true` with an explicit
-`num_gpu`. `fit_target` turns llama.cpp's `--fit` back on with a per-device MiB
-margin. `gpu_vram_cap_mib` refuses a load whose total VRAM, KV and buffers
-included, goes over the cap.
-
-## Measuring a setting
-
-`POST /alpakka/bench` runs real generations and reports llama.cpp's own prefill
-and decode timings, so you can compare settings without editing the config:
-
-```bash
-curl -s localhost:11435/alpakka/bench -d '{
-  "model": "qwen3.8-27b:q3-k-xl",
-  "options": {"spec_type": "draft-mtp", "spec_draft_n_max": 2, "num_predict": 300},
-  "prompt_tokens": 2048,
-  "runs": 3
-}'
-```
-
-`options` takes everything `/api/chat` does. Each run gets a fresh random prompt
-with prompt caching off, so prefill is measured instead of served from cache, and
-predictable filler can't flatter a draft model. With speculative decoding on,
-results include the draft acceptance rate. The reload cost is reported too.
-
-## API compatibility
-
-**Implemented:** `/api/tags`, `/api/show`, `/api/ps`, `/api/version`,
-`/api/chat`, `/api/generate`, `/api/embed`, `/api/embeddings`, the OpenAI
-`/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/models`, and
-Anthropic's `/v1/messages` and `/v1/messages/count_tokens`. alpakka's own
-endpoints are `/alpakka/bench`, `/alpakka/unload` and `/alpakka/logs`.
-
-`/api/ps` adds an `alpakka` key with the runtime settings, where each layer
-landed, and whether the model is prefilling or generating. Ollama clients ignore
-it.
-
-**Differences from ollama:**
-
-- One model is loaded at a time, and there's no authentication.
-- Embeddings run in their own llama-server process, since llama.cpp can't do
-  both in one. Switching between chat and embeddings reloads.
-- Every prompt goes through the GGUF's own Jinja template. Ollama renders some
-  model families with built-in Go code, which can format prompts differently.
-- Capabilities are computed from the GGUF for both `/api/tags` and `/api/show`.
-  Ollama's two endpoints can disagree.
-- `/api/generate` doesn't return the deprecated `context` token list.
-- On `/v1/messages`, llama-server only forwards `temperature`, `top_p`, `top_k`
-  and `chat_template_kwargs`, so profile `min_p` and `seed` have no effect there.
-
-Compatibility is tested against captured ollama and llama-server traffic, and
-checked with the official `ollama` CLI and Python client.
+See [docs/configuration.md](docs/configuration.md) for every option and
+[docs/api.md](docs/api.md) for endpoints and differences from ollama.
 
 ## Development
 
