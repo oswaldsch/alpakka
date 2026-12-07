@@ -52,7 +52,6 @@ OpenAI's, and makes `/v1/*` a near-passthrough.
 - `internal/hub` — pulling GGUFs from HuggingFace.
 - `internal/config` — TOML profiles, and the request/process split.
 - `internal/supervisor` — the llama-server child: launch, fit check, eviction.
-- `internal/wol` — Wake-on-LAN magic packets for sleeping RPC nodes.
 - `internal/translate` — ollama ⇄ OpenAI, the only place wire shapes live.
 - `internal/api` — HTTP handlers, model routing, load queuing.
 
@@ -311,7 +310,7 @@ is already llama.cpp's default. `rpc-server` has no auth or encryption, so
 every entry must be LAN-only.
 
 ```toml
-rpc_servers = ["192.168.178.62:50052"]
+rpc_servers = ["192.168.1.20:50052"]
 ```
 
 `device`, `tensor_split`, `split_mode`, `main_gpu` and `no_kv_offload` are
@@ -338,28 +337,6 @@ Neither of the MoE options is the spill the fit check refuses. `offloaded N/M la
 GPU` is computed from `-ngl` against the layer count and does not see per-tensor
 placement, so a load steered by these still has to report `N/N`. What did land
 on the CPU is reported in the ready line.
-
-While any model is offloaded onto an RPC node, alpakka holds a `systemd-inhibit`
-sleep and idle lock for as long as the process runs: that node stays reachable
-only as long as this machine's own network does, and a suspend here would
-silently stall every request it is carrying. The lock is released the moment
-the process is torn down, on reload or eviction alike.
-
-`wol`, outside `[defaults]` and `[models.*]`, maps an RPC endpoint's
-`"host:port"` — the same string used in `rpc_servers` — to the MAC address of
-the machine behind it:
-
-```toml
-[wol]
-"192.168.178.62:50052" = "aa:bb:cc:dd:ee:ff"
-```
-
-A load that offloads onto a configured endpoint sends its MAC a Wake-on-LAN
-magic packet first, broadcast on the LAN alongside `rpc_servers` itself. An
-endpoint with no MAC configured here is assumed already running, exactly as
-before this existed. alpakka does not wait for the node to come up: a load that
-hits one still booting fails with llama-server's own connection error, the same
-as it always has.
 
 `moe_expert_cache` and `moe_expert_cache_inserts` are `--moe-expert-cache` and
 `--moe-expert-cache-inserts` from llama.cpp PR #27861, an unmerged draft: no

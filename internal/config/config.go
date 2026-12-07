@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,7 +16,6 @@ type Config struct {
 	Server   Server             `toml:"server"`
 	Store    Store              `toml:"store"`
 	Llama    Llama              `toml:"llama"`
-	WoL      map[string]string  `toml:"wol"`
 	Defaults Profile            `toml:"defaults"`
 	Models   map[string]Profile `toml:"models"`
 }
@@ -135,7 +133,6 @@ type Profile struct {
 func Default() Config {
 	return Config{
 		Server: Server{Listen: "127.0.0.1:11435"},
-		WoL:    map[string]string{},
 		Defaults: Profile{
 			NumCtx:     ptr(32768),
 			CacheTypeK: ptr("q8_0"),
@@ -192,9 +189,6 @@ func Load(path string) (Config, error) {
 	cfg.Defaults = Merge(cfg.Defaults, file.Defaults)
 	for name, p := range file.Models {
 		cfg.Models[name] = p
-	}
-	for addr, mac := range file.WoL {
-		cfg.WoL[addr] = mac
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -313,15 +307,6 @@ func (c Config) Validate() error {
 	for name, p := range c.Models {
 		if err := p.Validate(); err != nil {
 			return fmt.Errorf("models.%q: %w", name, err)
-		}
-	}
-	for addr, mac := range c.WoL {
-		hw, err := net.ParseMAC(mac)
-		if err != nil {
-			return fmt.Errorf("wol.%q: %w", addr, err)
-		}
-		if len(hw) != 6 {
-			return fmt.Errorf("wol.%q: %q must be a 6-byte MAC address", addr, mac)
 		}
 	}
 	return nil

@@ -112,7 +112,7 @@ func serve(args []string) error {
 		return err
 	}
 
-	sup := supervisor.New(cfg.Llama, cfg.WoL, logger.Printf)
+	sup := supervisor.New(cfg.Llama, logger.Printf)
 	srv := &api.Server{
 		Store:  store.New(logger.Printf, roots...),
 		Config: cfg,

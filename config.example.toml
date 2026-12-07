@@ -48,10 +48,3 @@ projector = false
 # split_mode = "layer"   # none, layer, row or tensor
 # main_gpu = 0
 # no_kv_offload = true   # KV cache in host RAM, much slower decode
-
-# Wake-on-LAN for the RPC nodes above, keyed by the same "host:port" they're
-# named by in rpc_servers. A load that offloads onto an entry here sends its
-# MAC a magic packet first, so the RPC machine does not need to stay powered on
-# just to be ready when a big model comes along.
-# [wol]
-# "192.168.1.20:50052" = "aa:bb:cc:dd:ee:ff"

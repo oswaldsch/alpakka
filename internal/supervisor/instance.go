@@ -26,8 +26,6 @@ type Instance struct {
 	baseURL string
 	started time.Time
 
-	inhibit *exec.Cmd
-
 	ready    chan struct{}
 	readyErr error
 
@@ -479,7 +477,6 @@ func (i *Instance) stop() {
 			<-done
 		}
 	}
-	stopInhibitor(i.inhibit)
 }
 
 func (i *Instance) Log(n int) string { return i.log.tail(n) }

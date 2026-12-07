@@ -7,20 +7,17 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/oswaldsch/alpakka/internal/config"
-	"github.com/oswaldsch/alpakka/internal/wol"
 )
 
 type Logf func(format string, args ...any)
 
 type Supervisor struct {
 	llama config.Llama
-	wol   map[string]string
 	logf  Logf
 
 	LoadTimeout time.Duration
@@ -33,11 +30,11 @@ type Supervisor struct {
 
 var ErrNotLoaded = errors.New("not loaded")
 
-func New(llama config.Llama, wolMACs map[string]string, logf Logf) *Supervisor {
+func New(llama config.Llama, logf Logf) *Supervisor {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	return &Supervisor{llama: llama, wol: wolMACs, logf: logf, LoadTimeout: 5 * time.Minute}
+	return &Supervisor{llama: llama, logf: logf, LoadTimeout: 5 * time.Minute}
 }
 
 func (s *Supervisor) Ensure(ctx context.Context, rt config.Runtime) (*Instance, error) {
@@ -236,10 +233,6 @@ func (s *Supervisor) start(rt config.Runtime) (*Instance, error) {
 		llama.Backend = rt.Backend
 	}
 
-	if rt.RPCServers != "" {
-		s.wakeRPCNodes(rt.RPCServers)
-	}
-
 	inst := &Instance{
 		rt:      rt,
 		port:    port,
@@ -268,34 +261,10 @@ func (s *Supervisor) start(rt config.Runtime) (*Instance, error) {
 	}
 	inst.cmd = cmd
 
-	if rt.RPCServers != "" {
-		// a suspended machine silently stalls llama.cpp RPC requests, so hold a sleep inhibitor
-		inh, err := startInhibitor(rt.Model)
-		if err != nil {
-			s.logf("starting sleep inhibitor for %s: %v", rt.Model, err)
-		} else {
-			inst.inhibit = inh
-		}
-	}
-
 	go inst.reap()
 	go inst.probe(s.LoadTimeout, s.logf)
 
 	return inst, nil
-}
-
-func (s *Supervisor) wakeRPCNodes(addrs string) {
-	for _, addr := range strings.Split(addrs, ",") {
-		mac, ok := s.wol[addr]
-		if !ok {
-			continue
-		}
-		if err := wol.Wake(mac); err != nil {
-			s.logf("waking RPC node %s (%s): %v", addr, mac, err)
-			continue
-		}
-		s.logf("sent Wake-on-LAN to %s (%s)", addr, mac)
-	}
 }
 
 func freePort() (int, error) {

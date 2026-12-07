@@ -30,7 +30,7 @@ func testServer(t *testing.T) http.Handler {
 	s := &Server{
 		Store:  store.New(nil, root),
 		Config: cfg,
-		Super:  supervisor.New(cfg.Llama, cfg.WoL, nil),
+		Super:  supervisor.New(cfg.Llama, nil),
 	}
 	return s.Handler()
 }

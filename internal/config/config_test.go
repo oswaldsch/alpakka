@@ -138,31 +138,6 @@ func TestPartialOffloadRequiresFiniteGPUCount(t *testing.T) {
 	}
 }
 
-func TestLoadCarriesWoLMACs(t *testing.T) {
-	cfg, err := Load(write(t, `
-[wol]
-"192.168.178.62:50052" = "aa:bb:cc:dd:ee:ff"
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := cfg.WoL["192.168.178.62:50052"]; got != "aa:bb:cc:dd:ee:ff" {
-		t.Errorf("wol[...] = %q", got)
-	}
-}
-
-func TestRejectsBadWoLMAC(t *testing.T) {
-	if _, err := Load(write(t, "[wol]\n\"192.168.178.62:50052\" = \"not-a-mac\"\n")); err == nil {
-		t.Fatal("expected an invalid MAC address to be rejected")
-	}
-}
-
-func TestRejectsEUI64WoLMAC(t *testing.T) {
-	if _, err := Load(write(t, "[wol]\n\"192.168.178.62:50052\" = \"aa:bb:cc:ff:fe:dd:ee:ff\"\n")); err == nil {
-		t.Fatal("expected an 8-byte EUI-64 address to be rejected")
-	}
-}
-
 func TestKeepAliveDefaultsToFiveMinutes(t *testing.T) {
 	var p Profile
 	if got := p.KeepAliveDuration().String(); got != "5m0s" {

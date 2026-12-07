@@ -3,7 +3,6 @@ package supervisor
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -96,29 +95,11 @@ func TestArgsDisablesProjectorWhenAbsent(t *testing.T) {
 	}
 }
 
-func TestWakeRPCNodesSkipsUnconfiguredAddresses(t *testing.T) {
-	var logged []string
-	s := New(config.Llama{}, map[string]string{
-		"192.168.178.62:50052": "aa:bb:cc:dd:ee:ff",
-	}, func(format string, args ...any) {
-		logged = append(logged, fmt.Sprintf(format, args...))
-	})
-
-	s.wakeRPCNodes("192.168.178.62:50052,10.0.0.5:50052")
-
-	if len(logged) != 1 {
-		t.Fatalf("logged %d lines, want 1: %v", len(logged), logged)
-	}
-	if !strings.Contains(logged[0], "192.168.178.62:50052") {
-		t.Errorf("log line = %q, want the woken address", logged[0])
-	}
-}
-
 func TestEnsureLoadsAndServes(t *testing.T) {
 	llama := testLlama(t)
 	m := smallModel(t)
 
-	s := New(llama, nil, t.Logf)
+	s := New(llama, t.Logf)
 	s.LoadTimeout = 90 * time.Second
 	defer s.Stop()
 
@@ -179,7 +160,7 @@ func TestEnsureLoadsAndServes(t *testing.T) {
 
 func TestEnsureFailsCleanlyOnMissingModel(t *testing.T) {
 	llama := testLlama(t)
-	s := New(llama, nil, t.Logf)
+	s := New(llama, t.Logf)
 	s.LoadTimeout = 20 * time.Second
 	defer s.Stop()
 
@@ -533,7 +514,7 @@ func TestAcquireIfModelReusesOnlyTheSameModel(t *testing.T) {
 	}
 	i.idle = sync.NewCond(&i.mu)
 	close(i.ready)
-	s := New(config.Llama{}, nil, nil)
+	s := New(config.Llama{}, nil)
 	s.cur = i
 
 	if got := s.AcquireIfModel(context.Background(), "qwen", false); got != i {
@@ -644,7 +625,7 @@ func TestSubscribeClosesWhenTheInstanceExits(t *testing.T) {
 }
 
 func TestWaitLastReturnsTheLastInstance(t *testing.T) {
-	s := New(config.Llama{}, nil, nil)
+	s := New(config.Llama{}, nil)
 	s.last = readyInstance("qwen")
 
 	if got := s.WaitLast(context.Background()); got == nil || got.Runtime().Model != "qwen" {
@@ -653,7 +634,7 @@ func TestWaitLastReturnsTheLastInstance(t *testing.T) {
 }
 
 func TestWaitLastWaitsForTheFirstInstance(t *testing.T) {
-	s := New(config.Llama{}, nil, nil)
+	s := New(config.Llama{}, nil)
 
 	done := make(chan *Instance, 1)
 	go func() { done <- s.WaitLast(context.Background()) }()
@@ -678,7 +659,7 @@ func TestWaitLastWaitsForTheFirstInstance(t *testing.T) {
 }
 
 func TestWaitLastReturnsNilWhenTheContextIsCancelled(t *testing.T) {
-	s := New(config.Llama{}, nil, nil)
+	s := New(config.Llama{}, nil)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
@@ -689,7 +670,7 @@ func TestWaitLastReturnsNilWhenTheContextIsCancelled(t *testing.T) {
 }
 
 func TestUnloadStopsOnlyTheNamedModel(t *testing.T) {
-	s := New(config.Llama{}, nil, nil)
+	s := New(config.Llama{}, nil)
 	ctx := context.Background()
 
 	if got, err := s.Unload(ctx, "", false); err != nil || got != "" {
@@ -715,7 +696,7 @@ func TestUnloadStopsOnlyTheNamedModel(t *testing.T) {
 }
 
 func TestUnloadWaitsForAStreamingResponse(t *testing.T) {
-	s := New(config.Llama{}, nil, nil)
+	s := New(config.Llama{}, nil)
 	i := readyInstance("qwen")
 	s.cur = i
 	i.acquireIfLive()
@@ -745,7 +726,7 @@ func TestUnloadWaitsForAStreamingResponse(t *testing.T) {
 }
 
 func TestForcedUnloadDoesNotWaitForTheResponse(t *testing.T) {
-	s := New(config.Llama{}, nil, nil)
+	s := New(config.Llama{}, nil)
 	i := readyInstance("qwen")
 	s.cur = i
 	i.acquireIfLive()
