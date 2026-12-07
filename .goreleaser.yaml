@@ -1,0 +1,34 @@
+version: 2
+
+builds:
+  - main: ./cmd/alpakka
+    binary: alpakka
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - formats:
+      - tar.gz
+    name_template: "alpakka_{{ .Version }}_linux_{{ .Arch }}"
+    wrap_in_directory: true
+    files:
+      - setup.sh
+      - config.example.toml
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+release:
+  draft: true

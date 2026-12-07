@@ -93,6 +93,10 @@ while (( $# )); do
 	shift
 done
 
+if [[ ! -f $REPO_DIR/go.mod && -x $REPO_DIR/alpakka ]]; then
+	DO_BUILD=0
+fi
+
 command -v systemctl >/dev/null || die "systemd is required (systemctl not found)"
 
 if [[ $SCOPE == system ]]; then

@@ -39,9 +39,21 @@ llama.cpp's.
 
 ## Quick start
 
-You need Linux, Go and a recent `llama-server` from
+You need Linux and a recent `llama-server` from
 [llama.cpp](https://github.com/ggml-org/llama.cpp), new enough for `--fit` and
 `--spec-type`. Distro packages are usually too old, so build it from source.
+
+To install a release, download the tarball for your architecture from
+[GitHub Releases](https://github.com/oswaldsch/alpakka/releases), extract it and run
+the script. It still needs `llama-server`, but not Go.
+
+```bash
+tar xf alpakka_*_linux_amd64.tar.gz
+cd alpakka_*_linux_amd64
+./setup.sh
+```
+
+To build from source instead you also need Go:
 
 ```bash
 git clone https://github.com/oswaldsch/alpakka
@@ -55,6 +67,9 @@ and starts it. It checks that llama-server has the flags alpakka needs and that
 the service can open your GPU, because without GPU access llama-server starts
 anyway and runs on the CPU at a few tokens a second. `./setup.sh --help` lists
 the options, `--dry-run` shows what it would do.
+
+If you only want the binary, `go install github.com/oswaldsch/alpakka/cmd/alpakka@latest`
+works too, but it skips the service and config setup.
 
 It looks for llama-server in the usual install paths, `~/llama.cpp/build*/bin` and
 `PATH`. If yours is elsewhere, point at it:
