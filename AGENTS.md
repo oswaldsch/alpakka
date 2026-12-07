@@ -14,9 +14,9 @@ go vet ./...
 gofmt -l .
 ```
 
-`main` must always build and pass `go test ./...`. Tests need no GPU, no models
-and no llama-server: they run against synthetic GGUF files and recorded wire
-fixtures in `internal/translate/testdata`.
+`main` must always build and pass `go test ./...`. Most tests run against
+synthetic GGUF files and recorded wire fixtures in `internal/translate/testdata`.
+Tests that need a real llama-server skip without one.
 
 ## Layout
 
