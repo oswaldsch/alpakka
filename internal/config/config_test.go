@@ -492,3 +492,28 @@ func TestLoadWarnsOnUnknownKeys(t *testing.T) {
 		t.Errorf("log = %q", buf.String())
 	}
 }
+
+func TestLibDirComesOnlyFromTheConfig(t *testing.T) {
+	cfg, err := Load(write(t, `
+[models."inkling"]
+lib_dir = "/opt/llama-new/bin"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := cfg.ForModel("inkling")
+	if rt := p.Runtime("m", "/blob", "", false); rt.LibDir != "/opt/llama-new/bin" {
+		t.Errorf("runtime lib_dir = %q, want /opt/llama-new/bin", rt.LibDir)
+	}
+	if rt := (Profile{}).Runtime("m", "/blob", "", false); rt == p.Runtime("m", "/blob", "", false) {
+		t.Error("a different lib_dir must be a different runtime")
+	}
+
+	got, err := Apply(p, map[string]any{"lib_dir": "/tmp/evil"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deref(got.LibDir, "") != "/opt/llama-new/bin" {
+		t.Errorf("request set lib_dir to %q", deref(got.LibDir, ""))
+	}
+}

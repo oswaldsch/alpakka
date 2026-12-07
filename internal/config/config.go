@@ -126,6 +126,7 @@ type Profile struct {
 	NumKeep          *int     `toml:"num_keep"`
 
 	KeepAlive *string `toml:"keep_alive" option:"-"`
+	LibDir    *string `toml:"lib_dir" option:"-"`
 }
 
 func Default() Config {
@@ -428,6 +429,7 @@ type Runtime struct {
 	Embedding           bool   `json:"embeddings"`
 	Pooling             string `json:"pooling"`
 	ExtraArgs           string `json:"extra_args"`
+	LibDir              string `json:"lib_dir"`
 }
 
 func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool) Runtime {
@@ -466,6 +468,7 @@ func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool)
 		NoKVOffload:         deref(p.NoKVOffload, false),
 		Embedding:           embedding,
 		Pooling:             deref(p.Pooling, ""),
+		LibDir:              deref(p.LibDir, ""),
 		ExtraArgs:           strings.Join(p.ExtraArgs, "\n"),
 	}
 	if p.Embeddings != nil {

@@ -230,6 +230,9 @@ func (s *Supervisor) start(rt config.Runtime) (*Instance, error) {
 	}
 
 	llama := s.llama
+	if rt.LibDir != "" {
+		llama.LibDir = rt.LibDir
+	}
 	if rt.Backend != "" {
 		llama.Backend = rt.Backend
 	}
@@ -282,6 +285,9 @@ func describeChange(old, new config.Runtime) string {
 		return fmt.Sprintf("%s -> %s", old.Model, new.Model)
 	}
 	var diffs []string
+	if old.LibDir != new.LibDir {
+		diffs = append(diffs, fmt.Sprintf("lib_dir %q -> %q", old.LibDir, new.LibDir))
+	}
 	if old.NumCtx != new.NumCtx {
 		diffs = append(diffs, fmt.Sprintf("num_ctx %d -> %d", old.NumCtx, new.NumCtx))
 	}
