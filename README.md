@@ -56,6 +56,13 @@ the service can open your GPU, because without GPU access llama-server starts
 anyway and runs on the CPU at a few tokens a second. `./setup.sh --help` lists
 the options, `--dry-run` shows what it would do.
 
+It looks for llama-server in the usual install paths, `~/llama.cpp/build*/bin` and
+`PATH`. If yours is elsewhere, point at it:
+
+```bash
+./setup.sh --lib-dir ~/path/to/llama.cpp/build/bin
+```
+
 Pull a model and use it like ollama:
 
 ```bash

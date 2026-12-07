@@ -1,22 +1,8 @@
 #!/usr/bin/env bash
-#
-# setup.sh — build, install and start alpakka.
-#
-# Installs the binary into PATH, writes a config pointing at the llama.cpp
-# build found on this machine and a GGUF model directory, installs a systemd
-# unit and starts it. Re-running updates everything in place.
-#
-#   ./setup.sh                    # user service, ~/.local/bin, ~/.config/alpakka
-#   ./setup.sh --system           # system service, /usr/local/bin, /etc/alpakka
-#   ./setup.sh --uninstall        # remove the service and the binary
-#
-# See --help for the full set of options.
-
 set -euo pipefail
 
 REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-
-# ---------------------------------------------------------------- output ----
+USER="${USER:-$(id -un)}"
 
 if [[ -t 1 ]]; then
 	C_BOLD=$'\033[1m'; C_RED=$'\033[31m'; C_YELLOW=$'\033[33m'
@@ -30,7 +16,6 @@ info() { printf '    %s\n' "$*"; }
 warn() { printf '%swarning:%s %s\n' "$C_YELLOW" "$C_OFF" "$*" >&2; }
 die()  { printf '%serror:%s %s\n' "$C_RED" "$C_OFF" "$*" >&2; exit 1; }
 
-# run executes a command, echoing it under --dry-run instead.
 run() {
 	if (( DRY_RUN )); then
 		printf '%s    would run: %s%s\n' "$C_DIM" "$*" "$C_OFF"
@@ -38,8 +23,6 @@ run() {
 	fi
 	"$@"
 }
-
-# ----------------------------------------------------------------- flags ----
 
 SCOPE=user
 PREFIX=''
@@ -59,7 +42,7 @@ DRY_RUN=0
 
 usage() {
 	cat <<'USAGE'
-setup.sh — install alpakka as a systemd service.
+setup.sh: build alpakka and install it as a systemd service.
 
 Options:
   --user               install for the current user (default)
@@ -76,10 +59,9 @@ Options:
   --backend NAME       ggml backend subdirectory, e.g. rocm_v7_2, vulkan
   --service-user USER  user the system service runs as (default: invoking user)
   --force-config       overwrite an existing config (the old one is backed up)
-  --skip-llama-check   do not verify llama-server supports the flags alpakka
-                       passes; the failures then surface per request instead
+  --skip-llama-check   don't check that llama-server has the flags alpakka uses
   --no-build           install the ./alpakka binary already in the repo
-  --no-start           install everything but do not enable or start the service
+  --no-start           install everything but don't enable or start the service
   --uninstall          stop and remove the service and the installed binary
   --purge              with --uninstall, also delete the config
   --dry-run            print what would be done, change nothing
@@ -111,8 +93,6 @@ while (( $# )); do
 	shift
 done
 
-# --------------------------------------------------------------- layout -----
-
 command -v systemctl >/dev/null || die "systemd is required (systemctl not found)"
 
 if [[ $SCOPE == system ]]; then
@@ -128,6 +108,7 @@ if [[ $SCOPE == system ]]; then
 	: "${PREFIX:=/usr/local/bin}"
 	: "${CONFIG_PATH:=/etc/alpakka/config.toml}"
 	: "${SERVICE_USER:=${SUDO_USER:-$USER}}"
+	JOURNAL="journalctl"
 else
 	SUDO=()
 	SYSTEMCTL=(systemctl --user)
@@ -135,15 +116,13 @@ else
 	: "${PREFIX:=$HOME/.local/bin}"
 	: "${CONFIG_PATH:=${XDG_CONFIG_HOME:-$HOME/.config}/alpakka/config.toml}"
 	SERVICE_USER="$USER"
+	JOURNAL="journalctl --user"
 	[[ -n ${DBUS_SESSION_BUS_ADDRESS:-} || -n ${XDG_RUNTIME_DIR:-} ]] ||
-		warn "no user session bus; systemctl --user may not work from here"
+		warn "no user session bus, systemctl --user may not work from here"
 fi
 
-if [[ $SCOPE == user ]]; then JOURNAL="journalctl --user"; else JOURNAL="journalctl"; fi
 UNIT_PATH="$UNIT_DIR/alpakka.service"
 BIN_PATH="$PREFIX/alpakka"
-
-# ------------------------------------------------------------ uninstall -----
 
 if (( UNINSTALL )); then
 	step "Removing the alpakka service"
@@ -161,12 +140,19 @@ if (( UNINSTALL )); then
 	exit 0
 fi
 
-# --------------------------------------------------------------- detect -----
+if (( DO_START && ! DRY_RUN )); then
+	command -v curl >/dev/null || die "curl is required to check that the service came up"
+fi
 
-# detect_lib_dir finds the directory holding llama-server.
+LIB_DIR_CANDIDATES=(
+	/usr/local/lib/llama.cpp /opt/llama.cpp/bin /usr/local/bin
+	"$HOME"/llama.cpp/build*/bin
+	"$HOME"/{src,code,git,projects,dev}/llama.cpp/build*/bin
+)
+
 detect_lib_dir() {
 	local c p
-	for c in /usr/local/lib/llama.cpp /opt/llama.cpp/bin /usr/local/bin; do
+	for c in "${LIB_DIR_CANDIDATES[@]}"; do
 		[[ -x $c/llama-server ]] && { printf '%s\n' "$c"; return 0; }
 	done
 	if p="$(command -v llama-server 2>/dev/null)"; then
@@ -177,26 +163,17 @@ detect_lib_dir() {
 	return 1
 }
 
-# detect_backend picks the ggml backend subdirectory of lib_dir. The choice is
-# load-bearing: llama-server runs with this directory as its working directory,
-# because ggml looks for libggml-hip.so there and starts silently on CPU if it
-# is missing.
+# ggml loads its backend libraries from the working directory, and llama-server silently runs on CPU without them
 detect_backend() {
 	local lib="$1" d name avail=() pref=()
 	for d in "$lib"/*/; do
+		[[ -d $d ]] || continue
 		name="$(basename "$d")"
 		compgen -G "$d/libggml-*.so*" >/dev/null 2>&1 && avail+=("$name")
 	done
 	if (( ! ${#avail[@]} )); then
-		# A hand-built llama.cpp keeps its libraries beside the binary, and a
-		# distro package links against them in the system library path. Either
-		# way there is no backend directory to enter, and "." — the binary's own
-		# directory — is the harmless answer alpakka's cd needs.
-		compgen -G "$lib/libggml-*.so*" >/dev/null 2>&1 && { printf '.\n'; return 0; }
-		if ldd "$lib/llama-server" 2>/dev/null | grep -q 'libggml.*=> */'; then
-			printf '.\n'; return 0
-		fi
-		return 1
+		printf '.\n'
+		return 0
 	fi
 
 	if [[ -e /dev/kfd ]]; then
@@ -204,35 +181,36 @@ detect_backend() {
 	elif [[ -e /dev/nvidia0 ]] || command -v nvidia-smi >/dev/null 2>&1; then
 		pref=(cuda)
 	fi
-	pref+=(vulkan metal cpu)
+	pref+=(vulkan cpu)
 
 	local want match
 	for want in "${pref[@]}"; do
-		# Highest version wins, so rocm_v7_2 beats rocm_v6_3.
 		match="$(printf '%s\n' "${avail[@]}" | grep -i "^${want}" | sort -V | tail -n1 || true)"
 		[[ -n $match ]] && { printf '%s\n' "$match"; return 0; }
 	done
 	printf '%s\n' "${avail[0]}"
 }
 
-# AS_USER runs a command as the user the service will run as. Testing access as
-# the invoking user instead is how a system service ends up installed, active,
-# and serving nothing.
+toml_str() {
+	local s="${1//\\/\\\\}"
+	printf '"%s"' "${s//\"/\\\"}"
+}
+
+CAN_CHECK=1
 if [[ $SERVICE_USER == "$USER" ]]; then
 	AS_USER=()
 elif (( EUID == 0 )) && command -v runuser >/dev/null; then
 	AS_USER=(runuser -u "$SERVICE_USER" --)
 elif command -v sudo >/dev/null; then
-	AS_USER=(sudo -n -u "$SERVICE_USER" --)
+	AS_USER=(sudo -u "$SERVICE_USER" --)
 else
-	AS_USER=()  # cannot drop privileges; the checks below test as us instead
+	AS_USER=()
+	CAN_CHECK=0
 fi
 
-# readable_as reports whether the service user can read path, with the tests
-# systemd's own view would apply: a directory also needs the traverse bit, a
-# device node does not.
 readable_as() {
 	local path="$1" args=(-r "$1")
+	(( CAN_CHECK )) || return 0
 	[[ -d $path ]] && args+=(-a -x "$path")
 	if (( ${#AS_USER[@]} )); then
 		"${AS_USER[@]}" test "${args[@]}" 2>/dev/null
@@ -247,31 +225,23 @@ if [[ -z $LIB_DIR ]]; then
 	LIB_DIR="$(detect_lib_dir)" || die \
 "no llama-server found.
 
-Looked in /usr/local/lib/llama.cpp, /opt/llama.cpp/bin, /usr/local/bin and
-on PATH. alpakka needs one from llama.cpp itself, recent enough for --fit and
---spec-type. Build it, or install a package that carries it, then re-run this
-script (--lib-dir points at the directory holding the binary)."
+Looked in /usr/local/lib/llama.cpp, /opt/llama.cpp/bin, /usr/local/bin,
+~/llama.cpp/build*/bin and on PATH. alpakka needs llama-server from llama.cpp,
+recent enough for --fit and --spec-type. Point at the directory holding it:
+
+    ./setup.sh --lib-dir ~/path/to/llama.cpp/build/bin"
 fi
 [[ -x $LIB_DIR/llama-server ]] || die "no executable llama-server in $LIB_DIR"
-# The service runs from another working directory, so a relative path breaks it.
+# systemd starts the service in another working directory, so a relative lib_dir breaks
 LIB_DIR="$(realpath "$LIB_DIR")"
 info "llama-server:  $LIB_DIR/llama-server"
 
 if [[ -z $BACKEND ]]; then
-	BACKEND="$(detect_backend "$LIB_DIR")" || die \
-"no ggml backend directory under $LIB_DIR.
-
-alpakka runs llama-server from the backend directory so ggml finds its
-libraries. Pass one with --backend."
+	BACKEND="$(detect_backend "$LIB_DIR")"
 fi
 [[ -d $LIB_DIR/$BACKEND ]] || die "backend directory $LIB_DIR/$BACKEND does not exist"
 info "backend:       $BACKEND"
 
-# alpakka's promises are made of specific llama-server flags: "--fit off" is
-# what stops a silent CPU spill, and --spec-type is the speculation that beats
-# the memory-bandwidth wall. An older build starts fine and then rejects every
-# load with "invalid argument", which is a much worse place to find out. Distro
-# packages are routinely a year behind, so this is worth a second here.
 if (( CHECK_LLAMA )); then
 	llama_help="$(timeout 20 "$LIB_DIR/llama-server" --help 2>&1 || true)"
 	if [[ -z $llama_help ]]; then
@@ -282,8 +252,7 @@ Check it by hand, or pass --skip-llama-check to install anyway."
 	for flag in --fit --spec-type --jinja --no-webui --no-mmproj; do
 		grep -q -- "$flag" <<<"$llama_help" || missing+=("$flag")
 	done
-	# --flash-attn has to take on/off/auto; the older boolean form rejects the
-	# value alpakka passes.
+	# older builds take --flash-attn as a plain switch and reject the on/off/auto value alpakka passes
 	if ! grep -- '--flash-attn' <<<"$llama_help" | grep -qE 'on|off|auto'; then
 		missing+=('--flash-attn on|off|auto')
 	fi
@@ -296,8 +265,6 @@ alpakka passes these on every load, so this build would reject every request.
 Update llama.cpp, or pass --skip-llama-check to install against it anyway."
 	fi
 	info "flags:         --fit, --spec-type and --flash-attn on/off/auto present"
-	# --n-cpu-moe and --override-tensor are upstream, but old enough builds
-	# predate them and the failure is a load that exits on an unknown flag.
 	moe_missing=()
 	for flag in --n-cpu-moe --override-tensor; do
 		grep -q -- "$flag" <<<"$llama_help" || moe_missing+=("$flag")
@@ -314,41 +281,47 @@ if [[ -z $MODELS_ROOT ]]; then
 fi
 info "model root:    $MODELS_ROOT"
 
-# alpakka refuses to start without a readable model root, so create it empty.
+if (( ! CAN_CHECK )); then
+	info "can't act as $SERVICE_USER without sudo, skipping the access checks"
+fi
+
 if [[ ! -d $MODELS_ROOT ]]; then
 	run "${SUDO[@]}" install -d -m 0755 -o "$SERVICE_USER" "$MODELS_ROOT"
 	info "created $MODELS_ROOT, add models with: alpakka pull <ref>"
 elif ! readable_as "$MODELS_ROOT"; then
-	warn "$SERVICE_USER cannot read $MODELS_ROOT, so the service will serve no models.
+	warn "$SERVICE_USER can't read $MODELS_ROOT, so the service will serve no models.
     Grant read access, for example:
         sudo setfacl -R -m u:$SERVICE_USER:rX $MODELS_ROOT
         sudo setfacl -d -m u:$SERVICE_USER:rX $MODELS_ROOT"
 fi
 
-# The GPU is reached through /dev/kfd and /dev/dri. A service that cannot open
-# them still starts, on CPU, at a few tokens a second and says nothing about it.
-for dev in /dev/kfd /dev/dri/renderD128; do
+# a service that can't open the gpu device nodes still starts, on CPU, without an error
+for dev in /dev/kfd /dev/dri/renderD*; do
 	[[ -e $dev ]] || continue
 	if ! readable_as "$dev"; then
-		warn "$SERVICE_USER cannot open $dev, so llama-server would fall back to CPU.
+		warn "$SERVICE_USER can't open $dev, so llama-server would fall back to CPU.
     Add them to the device's group and log back in:
         sudo usermod -aG render,video $SERVICE_USER"
 		break
 	fi
 done
-
-# ---------------------------------------------------------------- build -----
+for dev in /dev/nvidiactl /dev/nvidia0; do
+	[[ -e $dev ]] || continue
+	if ! readable_as "$dev"; then
+		warn "$SERVICE_USER can't open $dev, so llama-server would fall back to CPU.
+    Check the permissions on /dev/nvidia* (the driver normally makes them 0666)."
+		break
+	fi
+done
 
 if (( DO_BUILD )); then
-	command -v go >/dev/null || die "go toolchain not found; install Go or pass --no-build"
+	command -v go >/dev/null || die "go toolchain not found, install Go or pass --no-build"
 	step "Building alpakka"
 	run env -C "$REPO_DIR" go build -o "$REPO_DIR/alpakka" ./cmd/alpakka
 else
 	[[ -x $REPO_DIR/alpakka ]] || die "--no-build given but $REPO_DIR/alpakka is not there"
 	step "Using the existing $REPO_DIR/alpakka"
 fi
-
-# -------------------------------------------------------------- install -----
 
 step "Installing the binary"
 run "${SUDO[@]}" install -d -m 0755 "$PREFIX"
@@ -357,10 +330,8 @@ info "$BIN_PATH"
 
 case ":$PATH:" in
 	*":$PREFIX:"*) ;;
-	*) warn "$PREFIX is not on your PATH; add it to your shell profile to run alpakka by name" ;;
+	*) warn "$PREFIX is not on your PATH, add it to your shell profile to run alpakka by name" ;;
 esac
-
-# --------------------------------------------------------------- config -----
 
 step "Writing the config"
 CONFIG_DIR="$(dirname "$CONFIG_PATH")"
@@ -370,17 +341,18 @@ write_config() {
 	local tmp
 	tmp="$(mktemp)"
 	cat >"$tmp" <<TOML
-# alpakka — written by setup.sh on $(date -Iseconds). Yours to edit.
+# alpakka config, written by setup.sh on $(date -Iseconds). Yours to edit.
+# config.example.toml in the repo documents every key.
 
 [server]
-listen = "$LISTEN"
+listen = $(toml_str "$LISTEN")
 
 [store]
-roots = ["$MODELS_ROOT"]
+roots = [$(toml_str "$MODELS_ROOT")]
 
 [llama]
-lib_dir = "$LIB_DIR"
-backend = "$BACKEND"
+lib_dir = $(toml_str "$LIB_DIR")
+backend = $(toml_str "$BACKEND")
 
 [defaults]
 num_ctx = 32768
@@ -389,16 +361,14 @@ cache_type_v = "q8_0"
 flash_attn = "on"
 keep_alive = "5m"
 
-# Per-model profiles hold the settings ollama cannot express. Name the section
-# after the model as it appears in 'alpakka list'.
+# Per-model profiles hold the settings ollama can't express. Name the section
+# after the model as 'alpakka list' shows it.
 #
 # [models."qwen3.8-27b:q3-k-xl"]
-# # MTP speculation is the only lever that beats the card's memory bandwidth.
-# spec_type = "draft-mtp"
+# spec_type = "draft-mtp"        # MTP speculative decoding
 # spec_draft_n_max = 2
 # reasoning_effort = "low"
-# # The vision projector reserves ~1.16 GB whether or not it is used.
-# projector = false
+# projector = false              # the vision projector costs VRAM even unused
 TOML
 	run "${SUDO[@]}" install -m 0644 "$tmp" "$CONFIG_PATH"
 	rm -f "$tmp"
@@ -406,14 +376,17 @@ TOML
 
 if [[ -e $CONFIG_PATH ]] && (( ! FORCE_CONFIG )); then
 	info "keeping the existing $CONFIG_PATH (--force-config replaces it)"
-	# The unit is about to be pointed at this file, so the values that actually
-	# take effect are the ones in it, not the ones detected above.
 	if [[ -r $CONFIG_PATH ]]; then
 		existing_listen="$(sed -n 's/^[[:space:]]*listen[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' "$CONFIG_PATH" | head -n1)"
-		[[ -n $existing_listen ]] && LISTEN="$existing_listen"
+		if [[ -n $existing_listen ]]; then
+			if [[ -n $LISTEN && $LISTEN != "$existing_listen" ]]; then
+				warn "$CONFIG_PATH keeps listen = \"$existing_listen\", not $LISTEN, pass --force-config to replace it"
+			fi
+			LISTEN="$existing_listen"
+		fi
 		existing_lib_dir="$(sed -n 's/^[[:space:]]*lib_dir[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' "$CONFIG_PATH" | head -n1)"
 		if [[ -n $existing_lib_dir && $existing_lib_dir != "$LIB_DIR" ]]; then
-			warn "$CONFIG_PATH keeps lib_dir = \"$existing_lib_dir\", not $LIB_DIR; pass --force-config to replace it"
+			warn "$CONFIG_PATH keeps lib_dir = \"$existing_lib_dir\", not $LIB_DIR, pass --force-config to replace it"
 		fi
 	fi
 	: "${LISTEN:=127.0.0.1:11435}"
@@ -428,21 +401,17 @@ else
 fi
 info "listening on $LISTEN"
 
-# Port 11434 is ollama's. Sharing it with a running ollama means whichever
-# binds first wins and the other dies on start, which is worth saying now.
 if [[ $LISTEN == *:11434 ]] && systemctl is-active --quiet ollama.service 2>/dev/null; then
-	warn "ollama.service is running and holds port 11434; stop it (sudo systemctl disable --now ollama) or pick another --listen"
+	warn "ollama.service is running and holds port 11434, stop it (sudo systemctl disable --now ollama) or pick another --listen"
 fi
-
-# ----------------------------------------------------------------- unit -----
 
 step "Installing the systemd unit"
 
 unit_common() {
 	cat <<UNIT
 [Unit]
-Description=alpakka — ollama-compatible API served by llama-server
-Documentation=file://$REPO_DIR/README.md
+Description=alpakka, an ollama-compatible model server on llama-server
+Documentation=https://github.com/oswaldsch/alpakka
 After=network-online.target
 Wants=network-online.target
 
@@ -451,9 +420,6 @@ Type=exec
 ExecStart=$BIN_PATH -config $CONFIG_PATH
 Restart=on-failure
 RestartSec=2
-# alpakka stops its llama-server child itself on SIGTERM; signalling only the
-# main process lets it do that, and the cgroup SIGKILL is the backstop for a
-# child that would otherwise outlive it holding the whole card.
 KillMode=mixed
 TimeoutStopSec=30
 UNIT
@@ -461,8 +427,7 @@ UNIT
 
 TMP_UNIT="$(mktemp)"
 if [[ $SCOPE == system ]]; then
-	# Naming a group that does not exist makes systemd refuse to start the
-	# unit, so only the ones this machine actually has go in.
+	# systemd refuses to start a unit whose SupplementaryGroups names a missing group
 	gpu_groups=()
 	for g in render video; do
 		getent group "$g" >/dev/null && gpu_groups+=("$g")
@@ -471,7 +436,6 @@ if [[ $SCOPE == system ]]; then
 		unit_common
 		printf 'User=%s\n' "$SERVICE_USER"
 		if (( ${#gpu_groups[@]} )); then
-			echo "# The GPU is reached through /dev/kfd and /dev/dri, so these must be held."
 			printf 'SupplementaryGroups=%s\n' "${gpu_groups[*]}"
 		fi
 		cat <<'UNIT'
@@ -511,12 +475,11 @@ if (( ! DO_START )); then
 	exit 0
 fi
 
-# A user service is stopped when the last session ends unless lingering is on,
-# which is not what anyone wants from a model server.
+# systemd stops user services when the last session ends unless lingering is on
 if [[ $SCOPE == user ]] && command -v loginctl >/dev/null; then
 	if [[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]]; then
 		if ! run loginctl enable-linger "$USER" 2>/dev/null; then
-			warn "could not enable lingering; the service will stop when you log out.
+			warn "could not enable lingering, the service will stop when you log out.
     Fix with: sudo loginctl enable-linger $USER"
 		fi
 	fi
@@ -524,18 +487,14 @@ fi
 
 step "Starting alpakka"
 run "${SYSTEMCTL[@]}" enable alpakka.service
-# restart rather than start, so re-running this script picks up the new binary.
+# systemctl start is a no-op on a running unit, so restart to pick up a new binary
 run "${SYSTEMCTL[@]}" restart alpakka.service
 
-# ---------------------------------------------------------------- check -----
-
 if (( DRY_RUN )); then
-	step "Dry run complete; nothing was changed."
+	step "Dry run complete, nothing was changed."
 	exit 0
 fi
 
-# Wait for the API rather than for the unit: an active unit whose port is not
-# yet open is not something a client can use.
 probe_host="${LISTEN%:*}"
 probe_port="${LISTEN##*:}"
 case "$probe_host" in ''|'0.0.0.0'|'::'|'[::]') probe_host=127.0.0.1 ;; esac
