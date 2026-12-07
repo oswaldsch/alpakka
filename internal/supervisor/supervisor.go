@@ -303,10 +303,6 @@ func describeChange(old, new config.Runtime) string {
 		diffs = append(diffs, fmt.Sprintf("spec %s n=%d -> %s n=%d",
 			old.SpecType, old.SpecDraftNMax, new.SpecType, new.SpecDraftNMax))
 	}
-	if old.SpecDraftHeadRows != new.SpecDraftHeadRows {
-		diffs = append(diffs, fmt.Sprintf("spec_draft_head_rows %d -> %d",
-			old.SpecDraftHeadRows, new.SpecDraftHeadRows))
-	}
 	if old.SpecDraftNUBatch != new.SpecDraftNUBatch {
 		diffs = append(diffs, fmt.Sprintf("spec_draft_n_ubatch %d -> %d",
 			old.SpecDraftNUBatch, new.SpecDraftNUBatch))
@@ -338,16 +334,6 @@ func describeChange(old, new config.Runtime) string {
 		diffs = append(diffs, fmt.Sprintf("placement device=%q split=%q mode=%q main_gpu=%d no_kv_offload=%t -> device=%q split=%q mode=%q main_gpu=%d no_kv_offload=%t",
 			old.Device, old.TensorSplit, old.SplitMode, old.MainGPU, old.NoKVOffload,
 			new.Device, new.TensorSplit, new.SplitMode, new.MainGPU, new.NoKVOffload))
-	}
-	if old.MoEExpertCache != new.MoEExpertCache ||
-		old.MoEExpertCacheInserts != new.MoEExpertCacheInserts {
-		diffs = append(diffs, fmt.Sprintf("moe_expert_cache %d/%d -> %d/%d",
-			old.MoEExpertCache, old.MoEExpertCacheInserts,
-			new.MoEExpertCache, new.MoEExpertCacheInserts))
-	}
-	if old.KVStreamArenaMiB != new.KVStreamArenaMiB {
-		diffs = append(diffs, fmt.Sprintf("kv_stream_arena %d MiB -> %d MiB",
-			old.KVStreamArenaMiB, new.KVStreamArenaMiB))
 	}
 	if old.ProjectorPath != new.ProjectorPath {
 		diffs = append(diffs, "projector changed")

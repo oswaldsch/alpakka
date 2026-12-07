@@ -251,12 +251,12 @@ not recognise, so a request carrying them stays valid against both servers.
 **Process level, triggers a clean reload:** `num_ctx`, `cache_type_k`,
 `cache_type_v`, `cache_type_k_draft`, `cache_type_v_draft`, `num_batch`,
 `num_ubatch`, `load_mode`, `spec_type`, `spec_draft_n_max`, `spec_draft_n_min`,
-`spec_draft_head_rows`, `spec_draft_n_ubatch`, `spec_draft_sampling`, `num_gpu`,
+`spec_draft_n_ubatch`, `spec_draft_sampling`, `num_gpu`,
 `allow_partial_offload`,
 `gpu_vram_cap_mib`,
 `flash_attn`, `backend`, `projector`, `embeddings`, `pooling`,
-`kv_stream_arena_mib`, `num_cpu_moe`, `override_tensor`, `moe_expert_cache`,
-`moe_expert_cache_inserts`, `rpc_servers`, `device`, `tensor_split`,
+`num_cpu_moe`, `override_tensor`, 
+`rpc_servers`, `device`, `tensor_split`,
 `split_mode`, `main_gpu`, `no_kv_offload`.
 
 A request whose process-level options differ from the running process reloads
@@ -271,15 +271,6 @@ and `keep_alive: 0` unloads when the request completes rather than during it.
 template rejects anything else and silently promotes `high` to `xhigh`, so
 alpakka rejects `high` outright rather than let it mean the opposite of what was
 asked. Ollama's own `think: "high"` is mapped to `xhigh` explicitly.
-
-`kv_stream_arena_mib` is llama-server's `--kv-stream-arena-mib`, out of tree at
-the time of writing: the KV cache lives in pinned host RAM and pages through a
-VRAM arena of that many MiB, so a context the card could not hold still runs.
-Zero or unset is the ordinary behaviour. Upstream streams one sequence only, so
-alpakka rejects it outright alongside a `parallel` other than 1 rather than
-letting the second request find out. An MTP draft cache is not streamed and
-shares no pool with the target context, so it still needs its own VRAM.
-`setup.sh` reports whether the build has the flag but does not require it.
 
 `cache_type_k_draft` / `cache_type_v_draft` set the MTP draft context's KV
 type, which llama.cpp otherwise leaves at f16: 512 MiB at 128K on
@@ -337,16 +328,6 @@ Neither of the MoE options is the spill the fit check refuses. `offloaded N/M la
 GPU` is computed from `-ngl` against the layer count and does not see per-tensor
 placement, so a load steered by these still has to report `N/N`. What did land
 on the CPU is reported in the ready line.
-
-`moe_expert_cache` and `moe_expert_cache_inserts` are `--moe-expert-cache` and
-`--moe-expert-cache-inserts` from llama.cpp PR #27861, an unmerged draft: no
-released build has them, so this needs a llama-server built from that branch. It
-keeps a VRAM LRU of the experts `num_cpu_moe` or `override_tensor` put in host
-memory, and only on the decode path — prefill, batched decode and speculative
-validation take the ordinary route. Without experts on the host there is nothing
-to cache. Unset it passes nothing, because a build without the flags exits on
-the unknown argument rather than ignoring it; `setup.sh` reports whether they
-are there.
 
 ## Measuring a setting
 

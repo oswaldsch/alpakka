@@ -331,7 +331,7 @@ func TestLlamaFeatures(t *testing.T) {
 	if err := printFeatures(&out, llamaFeatures(help)); err != nil {
 		t.Fatalf("a build with every required flag failed: %v", err)
 	}
-	if !strings.Contains(out.String(), "moe_expert_cache unavailable") {
+	if !strings.Contains(out.String(), "override_tensor unavailable") {
 		t.Errorf("an absent optional flag was not reported:\n%s", out.String())
 	}
 

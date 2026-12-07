@@ -71,42 +71,38 @@ func splitList(s string) []string {
 }
 
 type Profile struct {
-	NumCtx                *int       `toml:"num_ctx"`
-	CacheTypeK            *string    `toml:"cache_type_k"`
-	CacheTypeV            *string    `toml:"cache_type_v"`
-	CacheTypeKDraft       *string    `toml:"cache_type_k_draft"`
-	CacheTypeVDraft       *string    `toml:"cache_type_v_draft"`
-	NumBatch              *int       `toml:"num_batch"`
-	NumUBatch             *int       `toml:"num_ubatch"`
-	LoadMode              *string    `toml:"load_mode"`
-	SpecType              *string    `toml:"spec_type"`
-	SpecDraftNMax         *int       `toml:"spec_draft_n_max"`
-	SpecDraftNMin         *int       `toml:"spec_draft_n_min"`
-	SpecDraftHeadRows     *int       `toml:"spec_draft_head_rows"`
-	SpecDraftNUBatch      *int       `toml:"spec_draft_n_ubatch"`
-	SpecDraftSampling     *string    `toml:"spec_draft_sampling"`
-	SpecDraftModel        *string    `toml:"spec_draft_model" option:"-"`
-	FitTarget             *string    `toml:"fit_target"`
-	NumGPU                *int       `toml:"num_gpu"`
-	AllowPartialOffload   *bool      `toml:"allow_partial_offload"`
-	GPUVRAMCapMiB         *int       `toml:"gpu_vram_cap_mib"`
-	Parallel              *int       `toml:"parallel" option:"-"`
-	FlashAttn             *string    `toml:"flash_attn"`
-	Projector             *bool      `toml:"projector"`
-	Backend               *string    `toml:"backend"`
-	NumCPUMoE             *int       `toml:"num_cpu_moe"`
-	OverrideTensor        []string   `toml:"override_tensor"`
-	RPCServers            []string   `toml:"rpc_servers"`
-	Device                StringList `toml:"device"`
-	TensorSplit           *string    `toml:"tensor_split"`
-	SplitMode             *string    `toml:"split_mode"`
-	MainGPU               *int       `toml:"main_gpu"`
-	NoKVOffload           *bool      `toml:"no_kv_offload"`
-	MoEExpertCache        *int       `toml:"moe_expert_cache"`
-	MoEExpertCacheInserts *int       `toml:"moe_expert_cache_inserts"`
-	KVStreamArenaMiB      *int       `toml:"kv_stream_arena_mib"`
-	Embeddings            *bool      `toml:"embeddings"`
-	Pooling               *string    `toml:"pooling"`
+	NumCtx              *int       `toml:"num_ctx"`
+	CacheTypeK          *string    `toml:"cache_type_k"`
+	CacheTypeV          *string    `toml:"cache_type_v"`
+	CacheTypeKDraft     *string    `toml:"cache_type_k_draft"`
+	CacheTypeVDraft     *string    `toml:"cache_type_v_draft"`
+	NumBatch            *int       `toml:"num_batch"`
+	NumUBatch           *int       `toml:"num_ubatch"`
+	LoadMode            *string    `toml:"load_mode"`
+	SpecType            *string    `toml:"spec_type"`
+	SpecDraftNMax       *int       `toml:"spec_draft_n_max"`
+	SpecDraftNMin       *int       `toml:"spec_draft_n_min"`
+	SpecDraftNUBatch    *int       `toml:"spec_draft_n_ubatch"`
+	SpecDraftSampling   *string    `toml:"spec_draft_sampling"`
+	SpecDraftModel      *string    `toml:"spec_draft_model" option:"-"`
+	FitTarget           *string    `toml:"fit_target"`
+	NumGPU              *int       `toml:"num_gpu"`
+	AllowPartialOffload *bool      `toml:"allow_partial_offload"`
+	GPUVRAMCapMiB       *int       `toml:"gpu_vram_cap_mib"`
+	Parallel            *int       `toml:"parallel" option:"-"`
+	FlashAttn           *string    `toml:"flash_attn"`
+	Projector           *bool      `toml:"projector"`
+	Backend             *string    `toml:"backend"`
+	NumCPUMoE           *int       `toml:"num_cpu_moe"`
+	OverrideTensor      []string   `toml:"override_tensor"`
+	RPCServers          []string   `toml:"rpc_servers"`
+	Device              StringList `toml:"device"`
+	TensorSplit         *string    `toml:"tensor_split"`
+	SplitMode           *string    `toml:"split_mode"`
+	MainGPU             *int       `toml:"main_gpu"`
+	NoKVOffload         *bool      `toml:"no_kv_offload"`
+	Embeddings          *bool      `toml:"embeddings"`
+	Pooling             *string    `toml:"pooling"`
 
 	ReasoningEffort *string  `toml:"reasoning_effort"`
 	Temperature     *float32 `toml:"temperature"`
@@ -345,11 +341,6 @@ func (p Profile) Validate() error {
 	if p.GPUVRAMCapMiB != nil && *p.GPUVRAMCapMiB <= 0 {
 		return fmt.Errorf("gpu_vram_cap_mib must be positive, got %d", *p.GPUVRAMCapMiB)
 	}
-	if p.KVStreamArenaMiB != nil && *p.KVStreamArenaMiB > 0 &&
-		p.Parallel != nil && *p.Parallel != 1 {
-		return fmt.Errorf("kv_stream_arena_mib streams a single sequence and needs --parallel 1, got parallel = %d",
-			*p.Parallel)
-	}
 	if p.SplitMode != nil && !valid(*p.SplitMode, ValidSplitModes) {
 		return fmt.Errorf("split_mode %q: must be one of %v", *p.SplitMode, ValidSplitModes)
 	}
@@ -391,86 +382,78 @@ func (p Profile) KeepAliveDuration() time.Duration {
 }
 
 type Runtime struct {
-	Model                 string `json:"model"`
-	ModelPath             string `json:"model_path"`
-	ProjectorPath         string `json:"projector_path"`
-	NumCtx                int    `json:"num_ctx"`
-	CacheTypeK            string `json:"cache_type_k"`
-	CacheTypeV            string `json:"cache_type_v"`
-	CacheTypeKDraft       string `json:"cache_type_k_draft"`
-	CacheTypeVDraft       string `json:"cache_type_v_draft"`
-	NumBatch              int    `json:"num_batch"`
-	NumUBatch             int    `json:"num_ubatch"`
-	LoadMode              string `json:"load_mode"`
-	SpecType              string `json:"spec_type"`
-	SpecDraftNMax         int    `json:"spec_draft_n_max"`
-	SpecDraftNMin         int    `json:"spec_draft_n_min"`
-	SpecDraftHeadRows     int    `json:"spec_draft_head_rows"`
-	SpecDraftNUBatch      int    `json:"spec_draft_n_ubatch"`
-	SpecDraftSampling     string `json:"spec_draft_sampling"`
-	SpecDraftModel        string `json:"spec_draft_model"`
-	FitTarget             string `json:"fit_target"`
-	NumGPU                int    `json:"num_gpu"`
-	AllowPartialOffload   bool   `json:"allow_partial_offload"`
-	GPUVRAMCapMiB         int    `json:"gpu_vram_cap_mib"`
-	Parallel              int    `json:"parallel"`
-	FlashAttn             string `json:"flash_attn"`
-	Backend               string `json:"backend"`
-	NumCPUMoE             int    `json:"num_cpu_moe"`
-	OverrideTensor        string `json:"override_tensor"`
-	RPCServers            string `json:"rpc_servers"`
-	Device                string `json:"device"`
-	TensorSplit           string `json:"tensor_split"`
-	SplitMode             string `json:"split_mode"`
-	MainGPU               int    `json:"main_gpu"`
-	NoKVOffload           bool   `json:"no_kv_offload"`
-	MoEExpertCache        int    `json:"moe_expert_cache"`
-	MoEExpertCacheInserts int    `json:"moe_expert_cache_inserts"`
-	KVStreamArenaMiB      int    `json:"kv_stream_arena_mib"`
-	Embedding             bool   `json:"embeddings"`
-	Pooling               string `json:"pooling"`
+	Model               string `json:"model"`
+	ModelPath           string `json:"model_path"`
+	ProjectorPath       string `json:"projector_path"`
+	NumCtx              int    `json:"num_ctx"`
+	CacheTypeK          string `json:"cache_type_k"`
+	CacheTypeV          string `json:"cache_type_v"`
+	CacheTypeKDraft     string `json:"cache_type_k_draft"`
+	CacheTypeVDraft     string `json:"cache_type_v_draft"`
+	NumBatch            int    `json:"num_batch"`
+	NumUBatch           int    `json:"num_ubatch"`
+	LoadMode            string `json:"load_mode"`
+	SpecType            string `json:"spec_type"`
+	SpecDraftNMax       int    `json:"spec_draft_n_max"`
+	SpecDraftNMin       int    `json:"spec_draft_n_min"`
+	SpecDraftNUBatch    int    `json:"spec_draft_n_ubatch"`
+	SpecDraftSampling   string `json:"spec_draft_sampling"`
+	SpecDraftModel      string `json:"spec_draft_model"`
+	FitTarget           string `json:"fit_target"`
+	NumGPU              int    `json:"num_gpu"`
+	AllowPartialOffload bool   `json:"allow_partial_offload"`
+	GPUVRAMCapMiB       int    `json:"gpu_vram_cap_mib"`
+	Parallel            int    `json:"parallel"`
+	FlashAttn           string `json:"flash_attn"`
+	Backend             string `json:"backend"`
+	NumCPUMoE           int    `json:"num_cpu_moe"`
+	OverrideTensor      string `json:"override_tensor"`
+	RPCServers          string `json:"rpc_servers"`
+	Device              string `json:"device"`
+	TensorSplit         string `json:"tensor_split"`
+	SplitMode           string `json:"split_mode"`
+	MainGPU             int    `json:"main_gpu"`
+	NoKVOffload         bool   `json:"no_kv_offload"`
+	Embedding           bool   `json:"embeddings"`
+	Pooling             string `json:"pooling"`
 }
 
 func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool) Runtime {
 	rt := Runtime{
-		Model:                 model,
-		ModelPath:             modelPath,
-		ProjectorPath:         projectorPath,
-		NumCtx:                deref(p.NumCtx, 32768),
-		CacheTypeK:            deref(p.CacheTypeK, "q8_0"),
-		CacheTypeV:            deref(p.CacheTypeV, "q8_0"),
-		CacheTypeKDraft:       deref(p.CacheTypeKDraft, ""),
-		CacheTypeVDraft:       deref(p.CacheTypeVDraft, ""),
-		NumBatch:              deref(p.NumBatch, 0),
-		NumUBatch:             deref(p.NumUBatch, 0),
-		LoadMode:              deref(p.LoadMode, ""),
-		SpecType:              deref(p.SpecType, ""),
-		SpecDraftNMax:         deref(p.SpecDraftNMax, 0),
-		SpecDraftNMin:         deref(p.SpecDraftNMin, 0),
-		SpecDraftHeadRows:     deref(p.SpecDraftHeadRows, 0),
-		SpecDraftNUBatch:      deref(p.SpecDraftNUBatch, 0),
-		SpecDraftSampling:     deref(p.SpecDraftSampling, ""),
-		SpecDraftModel:        deref(p.SpecDraftModel, ""),
-		FitTarget:             strings.ReplaceAll(deref(p.FitTarget, ""), " ", ""),
-		NumGPU:                deref(p.NumGPU, 99),
-		AllowPartialOffload:   deref(p.AllowPartialOffload, false),
-		GPUVRAMCapMiB:         deref(p.GPUVRAMCapMiB, 0),
-		Parallel:              deref(p.Parallel, 1),
-		FlashAttn:             deref(p.FlashAttn, "on"),
-		Backend:               deref(p.Backend, ""),
-		NumCPUMoE:             deref(p.NumCPUMoE, 0),
-		OverrideTensor:        strings.Join(p.OverrideTensor, ","),
-		RPCServers:            strings.Join(p.RPCServers, ","),
-		Device:                strings.Join(p.Device, ","),
-		TensorSplit:           strings.ReplaceAll(deref(p.TensorSplit, ""), " ", ""),
-		SplitMode:             deref(p.SplitMode, ""),
-		MainGPU:               deref(p.MainGPU, -1),
-		NoKVOffload:           deref(p.NoKVOffload, false),
-		MoEExpertCache:        deref(p.MoEExpertCache, 0),
-		MoEExpertCacheInserts: deref(p.MoEExpertCacheInserts, 0),
-		KVStreamArenaMiB:      deref(p.KVStreamArenaMiB, 0),
-		Embedding:             embedding,
-		Pooling:               deref(p.Pooling, ""),
+		Model:               model,
+		ModelPath:           modelPath,
+		ProjectorPath:       projectorPath,
+		NumCtx:              deref(p.NumCtx, 32768),
+		CacheTypeK:          deref(p.CacheTypeK, "q8_0"),
+		CacheTypeV:          deref(p.CacheTypeV, "q8_0"),
+		CacheTypeKDraft:     deref(p.CacheTypeKDraft, ""),
+		CacheTypeVDraft:     deref(p.CacheTypeVDraft, ""),
+		NumBatch:            deref(p.NumBatch, 0),
+		NumUBatch:           deref(p.NumUBatch, 0),
+		LoadMode:            deref(p.LoadMode, ""),
+		SpecType:            deref(p.SpecType, ""),
+		SpecDraftNMax:       deref(p.SpecDraftNMax, 0),
+		SpecDraftNMin:       deref(p.SpecDraftNMin, 0),
+		SpecDraftNUBatch:    deref(p.SpecDraftNUBatch, 0),
+		SpecDraftSampling:   deref(p.SpecDraftSampling, ""),
+		SpecDraftModel:      deref(p.SpecDraftModel, ""),
+		FitTarget:           strings.ReplaceAll(deref(p.FitTarget, ""), " ", ""),
+		NumGPU:              deref(p.NumGPU, 99),
+		AllowPartialOffload: deref(p.AllowPartialOffload, false),
+		GPUVRAMCapMiB:       deref(p.GPUVRAMCapMiB, 0),
+		Parallel:            deref(p.Parallel, 1),
+		FlashAttn:           deref(p.FlashAttn, "on"),
+		Backend:             deref(p.Backend, ""),
+		NumCPUMoE:           deref(p.NumCPUMoE, 0),
+		OverrideTensor:      strings.Join(p.OverrideTensor, ","),
+		RPCServers:          strings.Join(p.RPCServers, ","),
+		Device:              strings.Join(p.Device, ","),
+		TensorSplit:         strings.ReplaceAll(deref(p.TensorSplit, ""), " ", ""),
+		SplitMode:           deref(p.SplitMode, ""),
+		MainGPU:             deref(p.MainGPU, -1),
+		NoKVOffload:         deref(p.NoKVOffload, false),
+		Embedding:           embedding,
+		Pooling:             deref(p.Pooling, ""),
 	}
 	if p.Embeddings != nil {
 		rt.Embedding = *p.Embeddings

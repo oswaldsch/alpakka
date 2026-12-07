@@ -208,33 +208,6 @@ func TestApplyCarriesEverySamplerOllamaHonours(t *testing.T) {
 	}
 }
 
-func TestKVStreamArenaIsProcessLevel(t *testing.T) {
-	p, err := Apply(Profile{}, map[string]any{"kv_stream_arena_mib": 2048.0})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := deref(p.KVStreamArenaMiB, 0); got != 2048 {
-		t.Errorf("kv_stream_arena_mib = %d, want 2048", got)
-	}
-
-	merged := Merge(Profile{KVStreamArenaMiB: ptr(1024)}, p)
-	if got := deref(merged.KVStreamArenaMiB, 0); got != 2048 {
-		t.Errorf("merged kv_stream_arena_mib = %d, want the override to win", got)
-	}
-
-	base := Profile{}.Runtime("m", "/blob", "", false)
-	if base.KVStreamArenaMiB != 0 {
-		t.Errorf("unset kv_stream_arena_mib resolved to %d, want streaming off", base.KVStreamArenaMiB)
-	}
-	streaming := merged.Runtime("m", "/blob", "", false)
-	if streaming.KVStreamArenaMiB != 2048 {
-		t.Errorf("Runtime dropped kv_stream_arena_mib, got %d", streaming.KVStreamArenaMiB)
-	}
-	if base == streaming {
-		t.Error("a changed kv_stream_arena_mib must force a reload")
-	}
-}
-
 func TestMoEOffloadIsProcessLevel(t *testing.T) {
 	p, err := Apply(Profile{}, map[string]any{
 		"num_cpu_moe":     12.0,
@@ -264,37 +237,6 @@ func TestMoEOffloadIsProcessLevel(t *testing.T) {
 	}
 	if base == (Profile{OverrideTensor: []string{"a=CPU"}}.Runtime("m", "/blob", "", false)) {
 		t.Error("a changed override_tensor must force a reload")
-	}
-}
-
-func TestMoEExpertCacheIsOffUnlessAskedFor(t *testing.T) {
-	p, err := Apply(Profile{}, map[string]any{
-		"moe_expert_cache":         8.0,
-		"moe_expert_cache_inserts": 2.0,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	merged := Merge(Profile{MoEExpertCache: ptr(4)}, p)
-	rt := merged.Runtime("m", "/blob", "", false)
-	if rt.MoEExpertCache != 8 || rt.MoEExpertCacheInserts != 2 {
-		t.Errorf("moe_expert_cache = %d/%d, want 8/2", rt.MoEExpertCache, rt.MoEExpertCacheInserts)
-	}
-	base := Profile{}.Runtime("m", "/blob", "", false)
-	if base.MoEExpertCache != 0 {
-		t.Errorf("unset moe_expert_cache resolved to %d, want the cache disabled", base.MoEExpertCache)
-	}
-	if base == rt {
-		t.Error("a changed moe_expert_cache must force a reload")
-	}
-}
-
-func TestRejectsKVStreamArenaWithParallelAboveOne(t *testing.T) {
-	if _, err := Load(write(t, "[defaults]\nkv_stream_arena_mib = 2048\nparallel = 4\n")); err == nil {
-		t.Fatal("expected kv_stream_arena_mib with parallel = 4 to be rejected")
-	}
-	if _, err := Load(write(t, "[defaults]\nkv_stream_arena_mib = 2048\nparallel = 1\n")); err != nil {
-		t.Fatalf("parallel = 1 is the supported case: %v", err)
 	}
 }
 

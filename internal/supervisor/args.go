@@ -93,19 +93,6 @@ func Args(rt config.Runtime, port int) []string {
 		args = append(args, "--no-kv-offload")
 	}
 
-	// --moe-expert-cache is from unmerged llama.cpp PR #27861, an unpatched build exits on it
-	if rt.MoEExpertCache > 0 {
-		args = append(args, "--moe-expert-cache", strconv.Itoa(rt.MoEExpertCache))
-		if rt.MoEExpertCacheInserts > 0 {
-			args = append(args, "--moe-expert-cache-inserts", strconv.Itoa(rt.MoEExpertCacheInserts))
-		}
-	}
-
-	// --kv-stream-arena-mib only covers the target context, not the MTP draft cache
-	if rt.KVStreamArenaMiB > 0 {
-		args = append(args, "--kv-stream-arena-mib", strconv.Itoa(rt.KVStreamArenaMiB))
-	}
-
 	if rt.SpecType != "" {
 		args = append(args, "--spec-type", rt.SpecType)
 		if rt.SpecDraftNMax > 0 {
@@ -113,9 +100,6 @@ func Args(rt config.Runtime, port int) []string {
 		}
 		if rt.SpecDraftNMin > 0 {
 			args = append(args, "--spec-draft-n-min", strconv.Itoa(rt.SpecDraftNMin))
-		}
-		if rt.SpecDraftHeadRows > 0 {
-			args = append(args, "--spec-draft-head-rows", strconv.Itoa(rt.SpecDraftHeadRows))
 		}
 		if rt.SpecDraftNUBatch > 0 {
 			args = append(args, "--spec-draft-n-ubatch", strconv.Itoa(rt.SpecDraftNUBatch))

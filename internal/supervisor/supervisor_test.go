@@ -347,18 +347,6 @@ func TestArgsCarriesPooling(t *testing.T) {
 	}
 }
 
-func TestArgsCarriesKVStreamArena(t *testing.T) {
-	rt := config.Profile{KVStreamArenaMiB: intptr(2048)}.Runtime("m", "/blob", "", false)
-	got := strings.Join(Args(rt, 1), " ")
-	if !strings.Contains(got, "--kv-stream-arena-mib 2048") {
-		t.Errorf("args missing --kv-stream-arena-mib 2048: %s", got)
-	}
-	bare := strings.Join(Args(config.Profile{}.Runtime("m", "/blob", "", false), 1), " ")
-	if strings.Contains(bare, "--kv-stream-arena-mib") {
-		t.Errorf("kv stream arena passed when unset: %s", bare)
-	}
-}
-
 func TestArgsJoinsOverrideTensorIntoOneFlag(t *testing.T) {
 	rt := config.Profile{
 		NumCPUMoE:      intptr(12),
@@ -385,44 +373,6 @@ func TestArgsJoinsOverrideTensorIntoOneFlag(t *testing.T) {
 	bare := strings.Join(Args(config.Profile{}.Runtime("m", "/blob", "", false), 1), " ")
 	if strings.Contains(bare, "--override-tensor") || strings.Contains(bare, "--n-cpu-moe") {
 		t.Errorf("MoE offload forced when unset: %s", bare)
-	}
-}
-
-func TestArgsCarriesMoEExpertCacheOnlyWhenEnabled(t *testing.T) {
-	rt := config.Profile{
-		MoEExpertCache:        intptr(8),
-		MoEExpertCacheInserts: intptr(2),
-	}.Runtime("m", "/blob", "", false)
-	got := strings.Join(Args(rt, 1), " ")
-	if !strings.Contains(got, "--moe-expert-cache 8") {
-		t.Errorf("args missing --moe-expert-cache 8: %s", got)
-	}
-	if !strings.Contains(got, "--moe-expert-cache-inserts 2") {
-		t.Errorf("args missing --moe-expert-cache-inserts 2: %s", got)
-	}
-
-	inserts := config.Profile{MoEExpertCacheInserts: intptr(2)}.Runtime("m", "/blob", "", false)
-	if got := strings.Join(Args(inserts, 1), " "); strings.Contains(got, "--moe-expert-cache") {
-		t.Errorf("expert cache flags passed with the cache disabled: %s", got)
-	}
-}
-
-func TestArgsCarriesSpecDraftHeadRowsOnlyWhenSet(t *testing.T) {
-	rt := config.Profile{
-		SpecType:          strptr("ngram-mod,draft-mtp"),
-		SpecDraftHeadRows: intptr(100000),
-	}.Runtime("m", "/blob", "", false)
-	if got := strings.Join(Args(rt, 1), " "); !strings.Contains(got, "--spec-draft-head-rows 100000") {
-		t.Errorf("args missing --spec-draft-head-rows 100000: %s", got)
-	}
-
-	unset := config.Profile{SpecType: strptr("draft-mtp")}.Runtime("m", "/blob", "", false)
-	if got := strings.Join(Args(unset, 1), " "); strings.Contains(got, "--spec-draft-head-rows") {
-		t.Errorf("head rows flag passed when unset: %s", got)
-	}
-
-	if got := describeChange(unset, rt); !strings.Contains(got, "spec_draft_head_rows") {
-		t.Errorf("reload reason does not mention spec_draft_head_rows: %s", got)
 	}
 }
 
@@ -454,21 +404,12 @@ func TestArgsCarriesDraftUBatchAndSampling(t *testing.T) {
 func TestDescribeChangeNamesTheMoESettings(t *testing.T) {
 	base := config.Profile{}.Runtime("m", "/blob", "", false)
 	for want, rt := range map[string]config.Runtime{
-		"num_cpu_moe":      config.Profile{NumCPUMoE: intptr(12)}.Runtime("m", "/blob", "", false),
-		"override_tensor":  config.Profile{OverrideTensor: []string{"a=CPU"}}.Runtime("m", "/blob", "", false),
-		"moe_expert_cache": config.Profile{MoEExpertCache: intptr(8)}.Runtime("m", "/blob", "", false),
+		"num_cpu_moe":     config.Profile{NumCPUMoE: intptr(12)}.Runtime("m", "/blob", "", false),
+		"override_tensor": config.Profile{OverrideTensor: []string{"a=CPU"}}.Runtime("m", "/blob", "", false),
 	} {
 		if got := describeChange(base, rt); !strings.Contains(got, want) {
 			t.Errorf("reload reason does not mention %s: %s", want, got)
 		}
-	}
-}
-
-func TestDescribeChangeNamesTheKVStreamArena(t *testing.T) {
-	old := config.Profile{}.Runtime("m", "/blob", "", false)
-	new := config.Profile{KVStreamArenaMiB: intptr(2048)}.Runtime("m", "/blob", "", false)
-	if got := describeChange(old, new); !strings.Contains(got, "kv_stream_arena") {
-		t.Errorf("reload reason does not mention the arena: %s", got)
 	}
 }
 

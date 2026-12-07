@@ -112,8 +112,6 @@ func llamaFeatures(help string) []feature {
 	for _, f := range []feature{
 		{flag: "--n-cpu-moe", unlocks: "num_cpu_moe"},
 		{flag: "--override-tensor", unlocks: "override_tensor"},
-		{flag: "--kv-stream-arena-mib", unlocks: "kv_stream_arena_mib"},
-		{flag: "--moe-expert-cache", unlocks: "moe_expert_cache"},
 	} {
 		f.present = has(f.flag)
 		out = append(out, f)

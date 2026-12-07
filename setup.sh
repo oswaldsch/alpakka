@@ -296,20 +296,6 @@ alpakka passes these on every load, so this build would reject every request.
 Update llama.cpp, or pass --skip-llama-check to install against it anyway."
 	fi
 	info "flags:         --fit, --spec-type and --flash-attn on/off/auto present"
-	# KV cache streaming is still out of tree, so its absence is not a problem
-	# unless a profile asks for it. Reporting it here saves guessing why
-	# kv_stream_arena_mib was rejected.
-	if grep -q -- '--kv-stream-arena-mib' <<<"$llama_help"; then
-		info "kv streaming:  --kv-stream-arena-mib present"
-	else
-		info "kv streaming:  --kv-stream-arena-mib absent (kv_stream_arena_mib unavailable)"
-	fi
-	# The MoE expert cache is an unmerged draft PR, so absent is the normal case.
-	if grep -q -- '--moe-expert-cache' <<<"$llama_help"; then
-		info "moe cache:     --moe-expert-cache present"
-	else
-		info "moe cache:     --moe-expert-cache absent (moe_expert_cache unavailable)"
-	fi
 	# --n-cpu-moe and --override-tensor are upstream, but old enough builds
 	# predate them and the failure is a load that exits on an unknown flag.
 	moe_missing=()
