@@ -122,12 +122,15 @@ type StatusPhase int
 
 const (
 	StatusIdle StatusPhase = iota
+	StatusLoading
 	StatusPrefilling
 	StatusGenerating
 )
 
 func (p StatusPhase) String() string {
 	switch p {
+	case StatusLoading:
+		return "loading"
 	case StatusPrefilling:
 		return "prefilling"
 	case StatusGenerating:
@@ -160,6 +163,12 @@ func (i *Instance) Status() Status {
 	i.statMu.Lock()
 	defer i.statMu.Unlock()
 	st := i.status
+	select {
+	case <-i.ready:
+	default:
+		st.Phase = StatusLoading
+		return st
+	}
 	if !i.Busy() {
 		st.Phase = StatusIdle
 	}

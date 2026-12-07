@@ -233,12 +233,16 @@ func Generate(r io.Reader, model string, load time.Duration, start time.Time, em
 	}, Draft: acc.Draft})
 }
 
-func CollectChat(r io.Reader, model string, load time.Duration, start time.Time) (ChatResponse, error) {
+func CollectChat(r io.Reader, model string, load time.Duration, start time.Time, onFirst func()) (ChatResponse, error) {
 	var content, thinking bytes.Buffer
 	var final ChatResponse
 
 	var calls []api.ToolCall
 	err := Chat(r, model, load, start, func(resp ChatResponse) error {
+		if onFirst != nil {
+			onFirst()
+			onFirst = nil
+		}
 		if !resp.Done {
 			content.WriteString(resp.Message.Content)
 			thinking.WriteString(resp.Message.Thinking)
@@ -257,11 +261,15 @@ func CollectChat(r io.Reader, model string, load time.Duration, start time.Time)
 	return final, nil
 }
 
-func CollectGenerate(r io.Reader, model string, load time.Duration, start time.Time) (GenerateResponse, error) {
+func CollectGenerate(r io.Reader, model string, load time.Duration, start time.Time, onFirst func()) (GenerateResponse, error) {
 	var content, thinking bytes.Buffer
 	var final GenerateResponse
 
 	err := Generate(r, model, load, start, func(resp GenerateResponse) error {
+		if onFirst != nil {
+			onFirst()
+			onFirst = nil
+		}
 		if !resp.Done {
 			content.WriteString(resp.Response)
 			thinking.WriteString(resp.Thinking)

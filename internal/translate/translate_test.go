@@ -151,7 +151,7 @@ func TestCollectChatJoinsTheStream(t *testing.T) {
 		want.WriteString(r.Message.Content)
 	}
 
-	got, err := CollectChat(fixture(t, "llama_stream.sse"), "qwen3:0.6b", testLoad, time.Now())
+	got, err := CollectChat(fixture(t, "llama_stream.sse"), "qwen3:0.6b", testLoad, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ data: [DONE]
 		t.Errorf("arguments[city] = %v, want Berlin", got)
 	}
 
-	resp, err := CollectChat(strings.NewReader(sse), "m", 0, time.Now())
+	resp, err := CollectChat(strings.NewReader(sse), "m", 0, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ data: {"choices":[{"index":0,"finish_reason":"stop","delta":{}}]}
 data: {"choices":[],"timings":{"predicted_n":42,"predicted_ms":1000,"draft_n":30,"draft_n_accepted":26}}
 data: [DONE]
 `
-	got, err := CollectChat(strings.NewReader(sse), "m", 0, time.Now())
+	got, err := CollectChat(strings.NewReader(sse), "m", 0, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,5 +302,16 @@ data: [DONE]
 	plain := collectChat(t, "llama_stream.sse")
 	if b, _ := json.Marshal(plain[len(plain)-1]); strings.Contains(string(b), "draft_n") {
 		t.Errorf("a run without drafting reports draft counts: %s", b)
+	}
+}
+
+func TestCollectChatSignalsFirstChunkOnce(t *testing.T) {
+	calls := 0
+	_, err := CollectChat(fixture(t, "llama_stream.sse"), "m", 0, time.Now(), func() { calls++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Errorf("onFirst called %d times, want 1", calls)
 	}
 }

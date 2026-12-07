@@ -138,3 +138,14 @@ func TestListAndPSReadTheRunningServer(t *testing.T) {
 		t.Error("a non-200 answer was accepted")
 	}
 }
+
+func TestPrintPSShowsLoadingWithoutExpiry(t *testing.T) {
+	var e psEntry
+	e.Name = "m:1"
+	e.Alpakka.Status.Phase = "loading"
+	var out bytes.Buffer
+	printPS(&out, psResponse{Models: []psEntry{e}}, false, time.Now())
+	if !strings.Contains(out.String(), "loading") || strings.Contains(out.String(), "forever") {
+		t.Errorf("ps output:\n%s", out.String())
+	}
+}

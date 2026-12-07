@@ -176,7 +176,7 @@ func printPS(w io.Writer, resp psResponse, verbose bool, now time.Time) {
 		}
 		state := phaseLabel(a.Busy, a.Status.Phase, a.Status.PromptTPS, a.Status.DecodeTPS)
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", m.Name, m.Details.QuantizationLevel,
-			humanBytes(m.SizeVRAM), m.ContextLength, layers, state, until(m.ExpiresAt, now))
+			humanBytes(m.SizeVRAM), m.ContextLength, layers, state, untilOf(m, now))
 	}
 	tw.Flush()
 	if !verbose {
@@ -231,7 +231,7 @@ func runtimeSettings(rt config.Runtime) string {
 
 func phaseLabel(busy bool, phase string, promptTPS, decodeTPS float64) string {
 	switch phase {
-	case "prefilling", "generating", "idle":
+	case "loading", "prefilling", "generating", "idle":
 	default:
 		if busy {
 			phase = "generating"
@@ -274,6 +274,13 @@ func ago(d time.Duration) string {
 	default:
 		return fmt.Sprintf("%d days ago", int(d.Hours()/24))
 	}
+}
+
+func untilOf(m psEntry, now time.Time) string {
+	if m.Alpakka.Status.Phase == "loading" {
+		return "-"
+	}
+	return until(m.ExpiresAt, now)
 }
 
 func until(t, now time.Time) string {

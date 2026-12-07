@@ -722,3 +722,15 @@ func TestArgsAppendsExtraArgsLast(t *testing.T) {
 		t.Errorf("reload reason does not mention extra_args: %s", got)
 	}
 }
+
+func TestStatusIsLoadingUntilReady(t *testing.T) {
+	i := &Instance{ready: make(chan struct{}), log: newRing(4), notable: newRing(4)}
+	i.idle = sync.NewCond(&i.mu)
+	if got := i.Status().Phase; got != StatusLoading {
+		t.Errorf("phase = %v, want loading", got)
+	}
+	close(i.ready)
+	if got := i.Status().Phase; got != StatusIdle {
+		t.Errorf("phase = %v, want idle", got)
+	}
+}

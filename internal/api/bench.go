@@ -173,7 +173,7 @@ func (s *Server) benchOnce(r *http.Request, inst *supervisor.Instance, profile c
 		return benchRun{}, "", upstreamError(resp)
 	}
 
-	chat, err := translate.CollectChat(resp.Body, inst.Runtime().Model, 0, start)
+	chat, err := translate.CollectChat(resp.Body, inst.Runtime().Model, 0, start, nil)
 	if err != nil {
 		return benchRun{}, "", err
 	}
