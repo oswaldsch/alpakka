@@ -52,3 +52,8 @@ projector = false
 # Raw flags appended to the llama-server command line, for builds with flags
 # alpakka has no option for. Config only, never taken from a request.
 # extra_args = ["--spec-draft-head-rows", "65536"]
+
+# Run this model on a different llama.cpp build than [llama] lib_dir, for one
+# that needs a newer or patched llama-server. Config only, never taken from a
+# request.
+# lib_dir = "/opt/llama.cpp-mtp/bin"
