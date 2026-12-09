@@ -285,6 +285,9 @@ func describeChange(old, new config.Runtime) string {
 		return fmt.Sprintf("%s -> %s", old.Model, new.Model)
 	}
 	var diffs []string
+	if old.LogVerbosity != new.LogVerbosity {
+		diffs = append(diffs, fmt.Sprintf("log_verbosity %d -> %d", old.LogVerbosity, new.LogVerbosity))
+	}
 	if old.LibDir != new.LibDir {
 		diffs = append(diffs, fmt.Sprintf("lib_dir %q -> %q", old.LibDir, new.LibDir))
 	}

@@ -105,6 +105,7 @@ type Profile struct {
 	Embeddings          *bool      `toml:"embeddings"`
 	Pooling             *string    `toml:"pooling"`
 	ExtraArgs           []string   `toml:"extra_args" option:"-"`
+	LogVerbosity        *int       `toml:"log_verbosity" option:"-"`
 
 	ReasoningEffort *string  `toml:"reasoning_effort"`
 	Temperature     *float32 `toml:"temperature"`
@@ -133,13 +134,14 @@ func Default() Config {
 	return Config{
 		Server: Server{Listen: "127.0.0.1:11435"},
 		Defaults: Profile{
-			NumCtx:     ptr(32768),
-			CacheTypeK: ptr("q8_0"),
-			CacheTypeV: ptr("q8_0"),
-			NumGPU:     ptr(99),
-			Parallel:   ptr(1),
-			FlashAttn:  ptr("on"),
-			KeepAlive:  ptr("5m"),
+			NumCtx:       ptr(32768),
+			CacheTypeK:   ptr("q8_0"),
+			CacheTypeV:   ptr("q8_0"),
+			NumGPU:       ptr(99),
+			Parallel:     ptr(1),
+			FlashAttn:    ptr("on"),
+			KeepAlive:    ptr("5m"),
+			LogVerbosity: ptr(4),
 		},
 		Models: map[string]Profile{},
 	}
@@ -327,6 +329,9 @@ func (p Profile) Validate() error {
 	if p.Pooling != nil && !valid(*p.Pooling, ValidPoolings) {
 		return fmt.Errorf("pooling %q: must be one of %v", *p.Pooling, ValidPoolings)
 	}
+	if p.LogVerbosity != nil && (*p.LogVerbosity < 0 || *p.LogVerbosity > 5) {
+		return fmt.Errorf("log_verbosity must be 0..5, got %d", *p.LogVerbosity)
+	}
 	if p.NumCtx != nil && *p.NumCtx <= 0 {
 		return fmt.Errorf("num_ctx must be positive, got %d", *p.NumCtx)
 	}
@@ -430,6 +435,7 @@ type Runtime struct {
 	Pooling             string `json:"pooling"`
 	ExtraArgs           string `json:"extra_args"`
 	LibDir              string `json:"lib_dir"`
+	LogVerbosity        int    `json:"log_verbosity"`
 }
 
 func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool) Runtime {
@@ -469,6 +475,7 @@ func (p Profile) Runtime(model, modelPath, projectorPath string, embedding bool)
 		Embedding:           embedding,
 		Pooling:             deref(p.Pooling, ""),
 		LibDir:              deref(p.LibDir, ""),
+		LogVerbosity:        deref(p.LogVerbosity, 4),
 		ExtraArgs:           strings.Join(p.ExtraArgs, "\n"),
 	}
 	if p.Embeddings != nil {

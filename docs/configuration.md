@@ -50,7 +50,7 @@ projector = false
 `no_kv_offload`.
 
 **Config file only, reloads llama-server:** `spec_draft_model`, `parallel`,
-`extra_args`.
+`extra_args`, `log_verbosity`.
 
 Ollama ignores option keys it doesn't know, so requests carrying these still work
 against ollama.
@@ -140,7 +140,10 @@ E llama_init_from_model: failed to initialize the context: failed to allocate bu
 ```
 
 The check fails closed: if a llama.cpp build stops printing the offload line,
-loads are refused instead of passed.
+loads are refused instead of passed. The offload line is a libllama INFO message,
+so the default `log_verbosity = 4` (trace) already prints it; `log_verbosity = 5`
+adds llama-server's debug output, which is the full body of every request and
+response.
 
 Three settings loosen it for a profile:
 

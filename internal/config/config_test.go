@@ -411,6 +411,19 @@ func TestRejectsBadBatchAndLoadMode(t *testing.T) {
 	}
 }
 
+func TestLogVerbosityIsTraceByDefault(t *testing.T) {
+	// 5 logs the full body of every request and response into the log ring the fit check reads
+	if got := Default().Defaults.Runtime("m", "/blob", "", false).LogVerbosity; got != 4 {
+		t.Errorf("log_verbosity default = %d, want 4", got)
+	}
+	if _, ok := optionFields["log_verbosity"]; ok {
+		t.Error("log_verbosity must be config only, it is a llama-server process flag")
+	}
+	if err := (Profile{LogVerbosity: ptr(6)}).Validate(); err == nil {
+		t.Error("log_verbosity 6 accepted; llama-server's -lv stops at 5")
+	}
+}
+
 func TestMergeCarriesEveryField(t *testing.T) {
 	full := Profile{}
 	v := reflect.ValueOf(&full).Elem()

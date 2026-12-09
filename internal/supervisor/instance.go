@@ -443,9 +443,9 @@ func (i *Instance) checkFit() error {
 		return fmt.Errorf(
 			"%s: llama-server never reported its layer offload, so alpakka cannot tell "+
 				"whether the model fits on the GPU and will not serve it. "+
-				"This build should log \"offloaded N/M layers to GPU\" at -lv %s; "+
+				"This build should log \"offloaded N/M layers to GPU\" at -lv %d; "+
 				"if it no longer does, alpakka needs updating for it",
-			i.rt.Model, logVerbosity)
+			i.rt.Model, i.rt.LogVerbosity)
 	}
 	if !fit.OK() && !i.rt.AllowPartialOffload {
 		return fmt.Errorf(

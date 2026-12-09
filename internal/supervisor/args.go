@@ -7,9 +7,6 @@ import (
 	"github.com/oswaldsch/alpakka/internal/config"
 )
 
-// llama-server logs the "offloaded N/M layers" line only at this verbosity, which the fit check reads
-const logVerbosity = "5"
-
 func Args(rt config.Runtime, port int) []string {
 	args := []string{
 		"--model", rt.ModelPath,
@@ -17,7 +14,8 @@ func Args(rt config.Runtime, port int) []string {
 		"--host", "127.0.0.1",
 		"--port", strconv.Itoa(port),
 		"--no-webui",
-		"-lv", logVerbosity,
+		// libllama maps INFO to trace (4), so the fit check's "offloaded N/M layers" line prints from -lv 4; 5 adds every request and response body
+		"-lv", strconv.Itoa(rt.LogVerbosity),
 
 		// llama.cpp only honors chat_template_kwargs on the jinja path, which reasoning_effort needs
 		"--jinja",

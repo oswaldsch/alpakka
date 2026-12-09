@@ -53,6 +53,12 @@ projector = false
 # alpakka has no option for. Config only, never taken from a request.
 # extra_args = ["--spec-draft-head-rows", "65536"]
 
+# llama-server's -lv. The default 4 (trace) is the lowest level that still
+# prints the "offloaded N/M layers" line the fit check reads. 5 also logs the
+# full body of every request and response, which pushes the load lines out of
+# `alpakka logs`. Config only, never taken from a request.
+# log_verbosity = 5
+
 # Run this model on a different llama.cpp build than [llama] lib_dir, for one
 # that needs a newer or patched llama-server. Config only, never taken from a
 # request.

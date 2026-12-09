@@ -115,8 +115,8 @@ func TestEnsureLoadsAndServes(t *testing.T) {
 
 	fit := inst.Fit()
 	if !fit.Seen {
-		t.Errorf("no offload line seen at -lv %s; the fit check would be blind.\n%s",
-			logVerbosity, inst.Log(30))
+		t.Errorf("no offload line seen at -lv %d; the fit check would be blind.\n%s",
+			rt.LogVerbosity, inst.Log(30))
 	}
 	if fit.Seen && !fit.OK() {
 		t.Errorf("fit = %d/%d layers on GPU", fit.OffloadedLayers, fit.TotalLayers)
